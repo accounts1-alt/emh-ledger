@@ -2107,6 +2107,11 @@ const rOrdInfo = (o, withCust = true) => !o ? '' : [`delivered ${ukDate(o.delive
 // items in a list: plain first, then each packing group with its Packaged line on top
 const rItemOrder = rows => rows.sort((x, y) => ({ plain: 0, beef: 1, chicken: 2 }[x.type] - { plain: 0, beef: 1, chicken: 2 }[y.type]) || (item(y.k)?.packs_for ? 1 : 0) - (item(x.k)?.packs_for ? 1 : 0) || y.amt - x.amt || y.packets - x.packets || y.kg - x.kg);
 const rIsPk = r => r.type !== 'plain' && !item(r.k)?.packs_for;
+// what was charged on a Packaged line, e.g. "320 chickens × £2.90"
+const rChg = r => { if (!item(r.k)?.packs_for) return ''; const L = r.facts.filter(f => f.inv); if (!L.length) return '';
+  const u = [...new Set(L.map(f => f.inv.unit))], q = L.reduce((a, f) => a + (Number(f.inv.qty) || 0), 0), pr = [...new Set(L.map(f => Number(f.inv.price)))];
+  const un = u.length > 1 ? '' : u[0] === 'kg' ? ' kg' : u[0] === 'pack' ? ' packets' : item(r.k)?.packs_for === 'chicken' ? ' chickens' : ' units';
+  return `charged ${qf(Math.round(q * 1000) / 1000)}${un}${pr.length === 1 ? ' × ' + money(pr[0]) + (u[0] === 'kg' ? '/kg' : '') : ''}`; };
 
 async function rLoad(a, b) {
   const key = a + '|' + b;
@@ -2160,7 +2165,7 @@ async function reportsScreen() {
   // what the customer got (packets, kg, resale) | what we charged (after the line)
   const cols = [['Orders', r => r.orders.size], ['Packets / units', r => n0(r.packets)], ['Kg sent', r => n3(r.kg)], ...(T.resale ? [['Resale £', r => m2(r.resale)]] : []), ['£/kg', r => r.ikg && r.iamt ? money(r.iamt / r.ikg) : '—', 'rsep'], ['£ invoiced', r => `<b>${m2(r.amt)}</b>`]];
   if (g1 === 'order') cols.shift();   // every row is one order
-  const nameCell = (d, r, sub) => (d === 'cust' || d === 'item') ? `<a class="rlink" data-pg="${d}:${r.k}">${esc(r.name)}</a>` : d === 'order' ? `<a class="rlink" data-ord="${r.k}">${esc(r.name)}</a> <span class="rinfo">${esc(rOrdInfo(D.oById.get(r.k), !(R.cust.length === 1)))}</span>` : esc(r.name);
+  const nameCell = (d, r, sub) => (d === 'cust' || d === 'item') ? `<a class="rlink" data-pg="${d}:${r.k}">${esc(r.name)}</a>${d === 'item' && rChg(r) ? `<span class="rinfo">${esc(rChg(r))}</span>` : ''}` : d === 'order' ? `<a class="rlink" data-ord="${r.k}">${esc(r.name)}</a> <span class="rinfo">${esc(rOrdInfo(D.oById.get(r.k), !(R.cust.length === 1)))}</span>` : esc(r.name);
   const rowHtml = (d, r, path, sub) => `<tr class="${sub ? 'rsub' : 'rtopr'} ${sub && d === 'item' && rIsPk(r) ? 'rpk' : ''}"><td>${!sub && g2 ? `<button class="rtog" data-tog="${esc(path)}">${R.open.has(path) ? '▾' : '▸'}</button>` : ''}${nameCell(d, r, sub)}</td>
     ${cols.map(([, f, c]) => `<td class="num rdrill ${c || ''}" data-dr="${esc(path)}">${f(r)}</td>`).join('')}</tr>`;
   const DR = new Map();
@@ -2234,7 +2239,7 @@ async function reportsScreen() {
     if (k === 'csv') return rCsv(sumRows(), fname + '.csv');
     if (k === 'xlsx') return rXlsx([['Summary', [[`Em H report · ${desc}`], [], ...sumRows()]], ['Lines', rLinesSheet(D, F)], ['Orders', rOrdersSheet(D, F)]], fname + '.xlsx');
     rPrint(`Em H report – by ${title.toLowerCase()}`, desc, [['Orders', T.orders.size], ['Packets / units', n0(T.packets)], ['Kg sent', n3(T.kg)], ...(T.resale ? [['Resale £', money(T.resale)]] : []), ['£ invoiced', money(T.amt)]],
-      rPdfTable(title, cols, flat(), T, (d, k) => d === 'order' ? rOrdInfo(D.oById.get(Number(k)), !(R.cust.length === 1)) : '', g1, g2));
+      rPdfTable(title, cols, flat(), T, (d, k, r) => d === 'order' ? rOrdInfo(D.oById.get(Number(k)), !(R.cust.length === 1)) : d === 'item' && r ? rChg(r) : '', g1, g2));
   }));
 }
 const rFilterText = (a, b) => [`${ukDate(a)} – ${ukDate(b)}`, R.cust.length ? 'Customers: ' + R.cust.map(k => cust(k)?.name).join(', ') : '', R.item.length ? 'Items: ' + R.item.map(k => item(k)?.name).join(', ') : '', R.type !== 'all' ? RTYPE[R.type] : ''].filter(Boolean).join(' · ');
@@ -2411,8 +2416,8 @@ function rPdfTable(title, cols, flat, T, info, g1, g2) {
   const tops = new Map(); flat.forEach(([n1_, n2, r]) => { if (!n2) tops.set(n1_, r); });
   let html = `<table class="rp"><thead><tr><th>${esc(title)}</th>${cols.map(([h, , c]) => `<th class="r ${c || ''}">${h}</th>`).join('')}</tr></thead><tbody>`;
   flat.forEach(([n1_, n2, r]) => {
-    if (!n2) { const inf = info(g1, r.k); html += `<tr class="rph"><td>${esc(r.name)}${inf ? `<div class="rpi">${esc(inf)}</div>` : ''}</td>${cols.map(([, f, c]) => `<td class="r ${c || ''}">${v(f(r))}</td>`).join('')}</tr>`; return; }
-    const inf = info(g2, r.k), pk = g2 === 'item' && rIsPk(r);
+    if (!n2) { const inf = info(g1, r.k, r); html += `<tr class="rph"><td>${esc(r.name)}${inf ? `<div class="rpi">${esc(inf)}</div>` : ''}</td>${cols.map(([, f, c]) => `<td class="r ${c || ''}">${v(f(r))}</td>`).join('')}</tr>`; return; }
+    const inf = info(g2, r.k, r), pk = g2 === 'item' && rIsPk(r);
     html += `<tr class="rpl ${pk ? 'rpp' : ''}"><td>${esc(n2)}${inf ? `<div class="rpi">${esc(inf)}</div>` : ''}</td>${cols.map(([, f, c]) => `<td class="r ${c || ''}">${v(f(r))}</td>`).join('')}</tr>`;
   });
   return html + `<tr class="rpt2"><td>Total</td>${cols.map(([, f, c]) => `<td class="r ${c || ''}">${v(f(T))}</td>`).join('')}</tr></tbody></table>`;
