@@ -750,7 +750,7 @@ function go(tab) {
     if (base === 'inv') return invScreen();
     if (base === 'dash') return dashScreen();
     if (base === 'orders') return ordersScreen();
-    if (base === 'reports') return reportsScreen();
+    if (base === 'reports') { RDATA = null; R.views = null; return reportsScreen(); }
     if (base === 'setup') return settingsScreen(tab.split('/')[1]);
   });
 }
@@ -2108,7 +2108,7 @@ async function rLoad(a, b) {
     const packets = pk ? Number(l.packs_made) || 0 : l.sent_unit !== 'kg' ? Number(l.qty_sent ?? l.qty_net) || 0 : 0;
     facts.push({ o: o.id, cust: o.customer_id, date: o.delivery_date, item: l.item_id, type: rType(l.item_id), packets, kg, resale: rs[l.id] != null ? Number(rs[l.id]) : 0, amt: 0, line: l });
   }));
-  il.forEach(x => { const o = oById.get(x.order_id); if (!o || o.status !== 'invoiced') return;
+  il.forEach(x => { const o = oById.get(x.order_id); if (!o || o.status !== 'invoiced' || x.price == null || x.price === '') return;   // unpriced (packing) lines are not charged
     facts.push({ o: o.id, cust: o.customer_id, date: o.delivery_date, item: x.item_id, type: rType(x.item_id), packets: 0, kg: 0, resale: 0, amt: lineAmt(x), inv: x }); });
   RDATA = { key, a, b, pa, orders, oById, facts };
   return RDATA;
@@ -2148,7 +2148,7 @@ async function reportsScreen() {
   const views = (R.views || []).map(v => `<span class="chip rview" data-vw="${v.id}">★ ${esc(v.name)}<button class="rvx" data-vx="${v.id}" title="Delete">✕</button></span>`).join('');
   const typeOk = R.type !== 'all';
   $('#view').innerHTML = `
-    <div class="fbar rtop"><div class="rrw">${chip('explore', 'Explore', true, 'data-tab')}${chip('cust', 'Customers', false, 'data-tab')}${chip('item', 'Items', false, 'data-tab')}${views}</div>
+    <div class="fbar rtop"><div class="rrw">${chip('explore', 'Explore', true, 'data-rtab')}${chip('cust', 'Customers', false, 'data-rtab')}${chip('item', 'Items', false, 'data-rtab')}${views}</div>
       <div class="rrw"><button class="btn ghost sm" id="r-save">Save view</button><button class="btn ghost sm" data-exp="csv">CSV</button><button class="btn ghost sm" data-exp="pdf">PDF</button><button class="btn grow sm" data-exp="xlsx">Excel ↓</button></div></div>
     <div class="card rfil">
       <div class="rrw"><span class="rl">Dates</span>${[['month', 'This month'], ['lmonth', 'Last month'], ['l3m', 'Last 3 months'], ['year', 'This year'], ['lyear', 'Last year'], ['custom', '📅 Pick']].map(([k, t]) => chip(k, t, R.range === k, 'data-r')).join('')}
@@ -2173,7 +2173,7 @@ async function reportsScreen() {
         <tbody>${body}${rows.length > 1 ? tot : ''}</tbody></table></div><div class="muted rhint">Click a name to open it · click a number to see the orders behind it</div></div></div>`
       : '<div class="card"><div class="empty">Nothing sent in these dates</div></div>'}`;
   // ----- wiring -----
-  document.querySelectorAll('[data-tab]').forEach(x => x.onclick = () => { if (x.dataset.tab === 'explore') return; rPickPage(x.dataset.tab, D); });
+  document.querySelectorAll('[data-rtab]').forEach(x => x.onclick = () => { if (x.dataset.rtab === 'explore') return; rPickPage(x.dataset.rtab, D); });
   document.querySelectorAll('[data-r]').forEach(x => x.onclick = () => { R.range = x.dataset.r; if (R.range === 'custom' && !R.from) { R.from = a; R.to = b; } reportsScreen(); });
   if ($('#r-a')) { $('#r-a').onchange = e => { R.from = e.target.value; reportsScreen(); }; $('#r-b').onchange = e => { R.to = e.target.value; reportsScreen(); }; }
   document.querySelectorAll('[data-ty]').forEach(x => x.onclick = () => { R.type = x.dataset.ty; reportsScreen(); });
