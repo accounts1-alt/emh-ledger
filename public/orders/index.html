@@ -1453,7 +1453,7 @@ async function openWeigh(o) {
       if (!final) {
         const bad = [l.w, ...(l.pack || []).flatMap(r => [r.packed, r.kg, resaleOn ? r.rp : '']), resaleOn ? l.rv : ''].find(v => v !== '' && v != null && !isNum(v));
         if (bad !== undefined) throw new Error(`${n}: "${bad}" is not a number`);
-        if (isNum(l.w) && Number(l.w) - Number(l.t) * TRAY <= 0) throw new Error(`${n}: weight is less than the trays`);
+        if (isNum(l.w) && Number(l.t) > 0 && Number(l.w) - Number(l.t) * TRAY <= 0) throw new Error(`${n}: weight is less than the trays`);
         continue;
       }
       for (const r of (l.pack || [])) {
@@ -1465,7 +1465,8 @@ async function openWeigh(o) {
       if ((l.pack || []).length && l.pack.every(r => Number(r.packed) === 0) && l.w === '') throw new Error(`${n}: nothing packed – fill in what was sent, or use ⋯ to delete or move it`);
       if (l.w === '') throw new Error((l.pack || []).length ? `${n}: fill in the kg on the packing lines, or type the total kg` : `Fill in the kg for ${n} — or use ⋯`);
       if (!isNum(l.w)) throw new Error(`"${l.w}" is not a weight (${n})`);
-      if (Number(l.w) - Number(l.t) * TRAY <= 0) throw new Error(`${n}: weight is less than the trays`);
+      if (Number(l.w) < 0) throw new Error(`${n}: weight can’t be below 0`);
+      if (Number(l.t) > 0 && Number(l.w) - Number(l.t) * TRAY <= 0) throw new Error(`${n}: weight is less than the trays`);
       if (resaleOn && !(l.pack || []).length) {
         if (l.rv === '') throw new Error(`${n}: fill in the resale price — or switch Resale off`);
         if (!isNum(l.rv)) throw new Error(`${n}: "${l.rv}" is not a price`);
