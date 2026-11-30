@@ -524,6 +524,7 @@
   .pcard .pcl > div.pgh { color: #1d2a5b; font-weight: 800; background: #f3f5fb; margin: 4px -8px 0; padding: 5px 8px; border-radius: 8px; border-top: 0; } .pcard .pcl > div.pgh + div { border-top: 0; }
   .wpsum { background: #eef1fa; border-radius: 10px; padding: 8px 10px; font-weight: 800; color: #1d2a5b; border-bottom: 0; } .wpsum span:not(.wn) { text-align: right; }
   tr.pkd td { background: #f3f5fb; font-weight: 700; }
+  .lbaddx { display: inline-block; min-width: 0; margin-left: 8px; } .lbaddx .ac, .lbaddx > div { min-width: 220px; }
   .hide { display: none !important; }
 </style>
 </head>
@@ -1230,17 +1231,28 @@ function labelReader(m, lines, plan, onFill) {
         <td class="num">${money(r2(s.total))}</td>
         <td class="num ${pOk === false ? 'r' : pOk ? 'g' : ''}">${t.plan?.per === 'pack' ? (s.packets ? money(r2(s.total / s.packets)) + '/pack' : '') : ppk != null ? money(ppk) + '/kg' : ''}${t.plan ? `<div class="muted">should be ${money(t.plan.price)}/${t.plan.per}</div>` : ''}</td></tr>`;
     }).join('');
-    const extra = used.filter(x => !x.to);
+    const extra = used.filter(x => !x.to && !x.add), added = used.filter(x => x.add);
     const ignored = result.filter(x => !x.use && !x.dupe);
     const dupes = result.filter(x => x.dupe);
     const opts = sel => `<option value="">– not on this order –</option>` + T.map(t => `<option value="${t.key}" ${t.key === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
     box.innerHTML = `<div class="lbh"><b>Labels read</b> <span class="muted">${used.length} subtotal label${used.length === 1 ? '' : 's'} from ${photos.length} photo${photos.length === 1 ? '' : 's'}</span></div>
       <table class="lbtab"><thead><tr><th>Item</th><th class="num">Packets</th><th class="num">Weight</th><th class="num">Total</th><th class="num">Price</th></tr></thead><tbody>${rows}</tbody></table>
-      ${extra.length ? `<div class="lbx2"><b class="late-t">On the labels but not matched to this order</b>${extra.map(x => `<div class="lbu"><span>${esc(x.name)} · ${qf(x.packets)} packets · ${qf(x.kg)} kg · ${money(x.total)}</span><select data-to="${x.i}">${opts('')}</select></div>`).join('')}</div>` : ''}
+      ${extra.length ? `<div class="lbx2"><b class="late-t">On the labels but not matched to this order</b>${extra.map(x => `<div class="lbu"><span>${esc(x.name)} · ${qf(x.packets)} packets · ${qf(x.kg)} kg · ${money(x.total)}</span><select data-to="${x.i}">${opts('')}</select><span class="lbaddx" data-addx="${x.i}"><button class="link" data-addb="${x.i}">＋ add to the order</button></span></div>`).join('')}</div>` : ''}
+      ${added.length ? `<div class="lbx2"><b class="g">Added to the order</b>${added.map(x => `<div class="lbu"><span><b>${esc(item(x.add)?.name)}</b> · ${qf(x.packets)} packets · ${qf(x.kg)} kg · ${money(x.total)}</span><button class="link" data-addu="${x.i}">undo</button></div>`).join('')}</div>` : ''}
       ${dupes.length ? `<div class="lbx2"><b>Looks like the same label twice – counted once:</b>${dupes.map(x => `<div class="lbu"><span>${esc(x.name)} · ${qf(x.packets)} packets · ${qf(x.kg)} kg</span><button class="link" data-both="${x.i}">count both</button></div>`).join('')}</div>` : ''}
       ${ignored.length ? `<div class="muted lbig">Skipped ${ignored.length} label${ignored.length === 1 ? '' : 's'} (crossed out or single packet labels)</div>` : ''}
       <div class="lbf"><button class="mbtn ghost" data-lbagain>Start again</button><button class="mbtn go" data-lbfill>Fill in these figures</button></div>`;
     box.querySelectorAll('[data-to]').forEach(sel => sel.onchange = () => { result[sel.dataset.to].to = sel.value; draw(); });
+    box.querySelectorAll('[data-addb]').forEach(b => b.onclick = () => {
+      const x = result[b.dataset.addb], el = box.querySelector(`[data-addx="${x.i}"]`); el.innerHTML = '';
+      // a new item goes on the list the order's other packing items are on
+      const pk = lines.filter(l => !l.mode && isPack(l.newItem)).map(l => listOf(l.newItem)), L = pk.length ? (pk.filter(v => v === 'chicken').length > pk.length / 2 ? 'chicken' : 'beef') : 'plain';
+      const n = normName(x.name), guess = items.find(i => i.active !== false && ['beef', 'chicken', 'plain'].includes(i.list) && normName(i.name) === n);
+      const c = combo(el, { list: () => [...appItems('beef'), ...appItems('chicken'), ...appItems('plain').filter(i => !i.packs_for)], value: guess?.id ?? null, placeholder: 'Type the item…',
+        addWord: L === 'plain' ? 'plain item' : LISTS[L] + ' item', onAdd: nm => newItem(nm, L), onPick: id => { x.add = id; draw(); } });
+      const inp = el.querySelector('input'); if (inp) { if (!guess) inp.value = x.name; inp.focus(); inp.dispatchEvent(new Event('input', { bubbles: true })); }
+    });
+    box.querySelectorAll('[data-addu]').forEach(b => b.onclick = () => { delete result[b.dataset.addu].add; draw(); });
     box.querySelectorAll('[data-both]').forEach(b => b.onclick = () => { const x = result[b.dataset.both]; x.dupe = false; x.use = true; draw(); });
     box.querySelector('[data-lbagain]').onclick = () => { result = null; photos = []; draw(); };
     box.querySelector('[data-lbfill]').onclick = () => {
@@ -1249,6 +1261,12 @@ function labelReader(m, lines, plan, onFill) {
         if (t.j != null) { const r = l.pack[t.j]; r.packed = qf(s.packets); r.kg = qf(r3(s.kg)); r.rp = qf(r2(s.total)); }
         else { l.w = qf(r3(s.kg)); l.t = '0'; l.pm = qf(s.packets); l.rv = qf(r2(s.total)); }
       }
+      // labels added to the order: one new line per item, figures added up
+      const byItem = new Map(); added.forEach(x => { const a = byItem.get(x.add) || { packets: 0, kg: 0, total: 0 }; a.packets += x.packets || 0; a.kg += x.kg || 0; a.total += x.total || 0; byItem.set(x.add, a); });
+      byItem.forEach((a, id) => { const l = lines.find(z => !z.mode && z.added_by_ops && z.newItem === id && !z.id);
+        const v = { w: qf(r3(a.kg)), t: '0', pm: qf(a.packets), rv: a.total ? qf(r2(a.total)) : '' };
+        if (l) Object.assign(l, v); else lines.push({ id: null, item_id: id, newItem: id, added_by_ops: true, mode: null, pack: [], ...v }); });
+      added.forEach(x => { const ix = lines.findIndex(z => !z.mode && z.added_by_ops && z.newItem === x.add && !z.id); if (ix >= 0) { x.to = ix + ':'; delete x.add; } });
       // items with a packing list: total kg sent = all its packing lines added up
       lines.forEach(l => { if (!l.mode && (l.pack || []).length && l.pack.every(r => isNum(r.kg))) { l.w = qf(r3(l.pack.reduce((a, r) => a + Number(r.kg), 0))); l.t = '0'; } });
       onFill(); toast('Figures filled in – check them, then Save or Done');
