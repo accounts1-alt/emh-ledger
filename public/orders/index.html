@@ -1290,6 +1290,8 @@ async function openWeigh(o) {
     l.pack = (pk[l.id] || []).map(r => ({ id: r.id, planned: r.qty_planned, how: r.how, packed: r.qty_packed != null ? qf(r.qty_packed) : '', kg: r.weight != null ? qf(r.weight) : '', rp: prs[r.id] != null ? String(Number(prs[r.id])) : '' }));
     l.rv = rs[l.id] != null ? String(Number(rs[l.id])) : ''; });
   const isPk = l => ['beef', 'chicken'].includes(listOf(l.newItem));   // beef / chicken packing lines: packets, kg, resale
+  // a packing item not sent last time is just empty now (not 'deleted'): it can be filled in again, or sent later
+  lines.forEach(l => { if (isPk(l) && l.mode === 'deleted') l.mode = null; });
   const hasChick = !!o.birds || lines.some(l => listOf(l.item_id) === 'chicken'), hasBeef = lines.some(l => listOf(l.item_id) === 'beef');
   const hasPlain = lines.some(l => !isPk(l));
   let bkg = o.bird_kg != null ? qf(o.bird_kg) : '', fkg = o.beef_kg != null ? qf(o.beef_kg) : '';
