@@ -2094,6 +2094,8 @@ const rRange = () => {
 const n0 = v => v ? Math.round(v).toLocaleString('en-GB') : '—';
 const n1 = v => v ? (Math.round(v * 10) / 10).toLocaleString('en-GB') : '—';
 const m0 = v => v ? '£' + Math.round(v).toLocaleString('en-GB') : '—';
+const m2 = v => v ? money(v) : '—', n3 = v => v ? (Math.round(v * 1000) / 1000).toLocaleString('en-GB', { maximumFractionDigits: 3 }) : '—';
+const stamp = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}.${z(d.getMinutes())}.${z(d.getSeconds())}`; };
 const fmtMet = (k, v) => k === 'amt' ? m0(v) : k === 'kg' ? n1(v) : n0(v);
 const rKey = (d, f) => d === 'cust' ? f.cust : d === 'item' ? f.item : d === 'type' ? f.type : d === 'week' ? rWeek(f.date) : d === 'month' ? f.date.slice(0, 7) : f.o;
 const rName = (d, k) => d === 'cust' ? cust(k)?.name || '?' : d === 'item' ? item(k)?.name || '?' : d === 'type' ? RTYPE[k] : d === 'week' ? 'w/c ' + ukDate(k)
@@ -2156,7 +2158,7 @@ async function reportsScreen() {
   const chip = (k, t, on, attr) => `<button class="chip ${on ? 'on' : ''}" ${attr}="${k}">${t}</button>`;
   const pickTxt = (L, nm) => !L.length ? 'All' : L.length === 1 ? esc(nm(L[0])) : L.length + ' chosen';
   // what the customer got (packets, kg, resale) | what we charged (after the line)
-  const cols = [['Orders', r => r.orders.size], ['Packets / units', r => n0(r.packets)], ['Kg sent', r => n1(r.kg)], ...(T.resale ? [['Resale £', r => m0(r.resale)]] : []), ['£/kg', r => r.ikg && r.iamt ? money(r.iamt / r.ikg) : '—', 'rsep'], ['£ invoiced', r => `<b>${m0(r.amt)}</b>`]];
+  const cols = [['Orders', r => r.orders.size], ['Packets / units', r => n0(r.packets)], ['Kg sent', r => n3(r.kg)], ...(T.resale ? [['Resale £', r => m2(r.resale)]] : []), ['£/kg', r => r.ikg && r.iamt ? money(r.iamt / r.ikg) : '—', 'rsep'], ['£ invoiced', r => `<b>${m2(r.amt)}</b>`]];
   if (g1 === 'order') cols.shift();   // every row is one order
   const nameCell = (d, r, sub) => (d === 'cust' || d === 'item') ? `<a class="rlink" data-pg="${d}:${r.k}">${esc(r.name)}</a>` : d === 'order' ? `<a class="rlink" data-ord="${r.k}">${esc(r.name)}</a> <span class="rinfo">${esc(rOrdInfo(D.oById.get(r.k), !(R.cust.length === 1)))}</span>` : esc(r.name);
   const rowHtml = (d, r, path, sub) => `<tr class="${sub ? 'rsub' : 'rtopr'} ${sub && d === 'item' && rIsPk(r) ? 'rpk' : ''}"><td>${!sub && g2 ? `<button class="rtog" data-tog="${esc(path)}">${R.open.has(path) ? '▾' : '▸'}</button>` : ''}${nameCell(d, r, sub)}</td>
@@ -2226,12 +2228,12 @@ async function reportsScreen() {
   const oRow = (n1_, n2) => { if (!oCols) return []; const id = Number(String(oDim === 1 ? n1_ : n2).replace('#', '')), o = D.oById.get(id); return o ? [o.delivery_date, o.fulfilled_at ? new Date(o.fulfilled_at).toLocaleDateString('en-CA') : '', cust(o.customer_id)?.name || '', o.invoice_number || (o.status === 'invoiced' ? 'invoiced' : 'not invoiced')] : ['', '', '', '']; };
   const H = [RDIM[g1], ...(g2 ? [RDIM[g2]] : []), ...(oCols ? ['Delivered', 'Packed', 'Customer', 'Invoice'] : []), ...(g1 === 'order' ? [] : ['Orders']), 'Packets / units', 'Kg sent', 'Resale £', '|', '£/kg', '£ invoiced'];
   const sumRows = () => [H, ...flat().map(([n1_, n2, r]) => [n1_, ...(g2 ? [n2] : []), ...(oCols ? (oDim === 1 || n2 ? oRow(n1_, n2) : ['', '', '', '']) : []), ...numRow(r)]), ['Total', ...(g2 ? [''] : []), ...(oCols ? ['', '', '', ''] : []), ...numRow(T)]];
-  const fname = `em-h-report-${a}-to-${b}`;
+  const fname = `em-h-report-${R.cust.length === 1 ? (cust(R.cust[0])?.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' : ''}${a}-to-${b} ${stamp()}`;
   document.querySelectorAll('[data-exp]').forEach(x => x.onclick = () => safe(async () => {
     const k = x.dataset.exp, desc = rFilterText(a, b);
     if (k === 'csv') return rCsv(sumRows(), fname + '.csv');
     if (k === 'xlsx') return rXlsx([['Summary', [[`Em H report · ${desc}`], [], ...sumRows()]], ['Lines', rLinesSheet(D, F)], ['Orders', rOrdersSheet(D, F)]], fname + '.xlsx');
-    rPrint(`Em H report – by ${title.toLowerCase()}`, desc, [['Orders', T.orders.size], ['Packets / units', n0(T.packets)], ['Kg sent', n1(T.kg)], ...(T.resale ? [['Resale £', money(T.resale)]] : []), ['£ invoiced', money(T.amt)]],
+    rPrint(`Em H report – by ${title.toLowerCase()}`, desc, [['Orders', T.orders.size], ['Packets / units', n0(T.packets)], ['Kg sent', n3(T.kg)], ...(T.resale ? [['Resale £', money(T.resale)]] : []), ['£ invoiced', money(T.amt)]],
       rPdfTable(title, cols, flat(), T, (d, k) => d === 'order' ? rOrdInfo(D.oById.get(Number(k)), !(R.cust.length === 1)) : '', g1, g2));
   }));
 }
@@ -2277,7 +2279,7 @@ function rPickPage(k, D) {
   const { m, close } = modal(`<div class="mh"><h2>${k === 'cust' ? 'Customers' : 'Items'}</h2><button class="mx">✕</button></div>
     <input class="fsearch" id="pp-s" placeholder="🔍 Type to find"><div class="pmlist" style="max-height:60vh"></div>`);
   const draw = () => { const s = m.querySelector('#pp-s').value.trim().toLowerCase();
-    m.querySelector('.pmlist').innerHTML = rows.filter(r => !s || r.name.toLowerCase().includes(s)).map(r => `<button class="pmr pmb" data-pp="${r.k}"><span>${esc(r.name)}</span><span class="muted">${r.amt ? m0(r.amt) : r.packets ? n0(r.packets) + ' packets' : n1(r.kg) + ' kg'}</span></button>`).join('') || '<div class="muted">Nothing in these dates</div>';
+    m.querySelector('.pmlist').innerHTML = rows.filter(r => !s || r.name.toLowerCase().includes(s)).map(r => `<button class="pmr pmb" data-pp="${r.k}"><span>${esc(r.name)}</span><span class="muted">${r.amt ? m0(r.amt) : r.packets ? n0(r.packets) + ' packets' : n3(r.kg) + ' kg'}</span></button>`).join('') || '<div class="muted">Nothing in these dates</div>';
     m.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => { close(); R.page = { k, id: Number(b.dataset.pp) }; reportsScreen(); }); };
   m.querySelector('#pp-s').oninput = draw; draw(); setTimeout(() => m.querySelector('#pp-s').focus(), 30);
   m.querySelector('.mx').onclick = close;
@@ -2297,7 +2299,7 @@ function rOrderTable(D, ids, facts) {
     ${ids.map(id => { const o = D.oById.get(id), fs = facts.filter(f => f.o === id), r = rAgg(fs), its = fs.filter(f => !f.inv);
       const plain = its.filter(f => f.type === 'plain').map(f => item(f.item)?.name), pk = ['beef', 'chicken'].map(L => [L, its.filter(f => f.type === L).length]).filter(([, n]) => n);
       return `<tr class="rrow" data-ro="${id}"><td><b>#${id}</b></td><td>${ukDate(o.delivery_date)}</td><td>${esc(cust(o.customer_id)?.name)}</td><td>${esc([...plain.slice(0, 2), ...pk.map(([L, n]) => `${n} ${L} packing`)].join(' + ') + (plain.length > 2 ? ` +${plain.length - 2}` : ''))}</td>
-        <td class="num">${n0(r.packets)}</td><td class="num">${n1(r.kg)}</td><td class="num">${r.amt ? money(r.amt) : '—'}</td>
+        <td class="num">${n0(r.packets)}</td><td class="num">${n3(r.kg)}</td><td class="num">${r.amt ? money(r.amt) : '—'}</td>
         <td>${o.status === 'invoiced' ? `<span class="tg rinv">${esc(o.invoice_number || 'invoiced')}</span>` : '<span class="tg rful">to invoice</span>'}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 /* one order: every line sent and its invoice */
@@ -2307,7 +2309,7 @@ function rOrder(D, id) {
   const { m, close } = modal(`<div class="mh"><div><h2>${esc(cust(o.customer_id)?.name)}</h2><div class="muted">Order #${id} · delivered ${ukDate(o.delivery_date)}${o.status === 'invoiced' ? ` · invoice ${esc(o.invoice_number || '')}` : ' · not invoiced yet'}</div></div><button class="mx">✕</button></div>
     <div class="sech">Sent</div><div class="otw"><table class="otab rt"><thead><tr><th>Item</th><th>Type</th><th class="num">Ordered</th><th class="num">Packets / units</th><th class="num">Kg</th><th class="num">Resale £</th></tr></thead><tbody>
       ${sent.map(f => `<tr><td>${esc(item(f.item)?.name)}</td><td class="muted">${RTYPE[f.type]}</td><td class="num">${f.line.qty_ordered != null ? qf(f.line.qty_ordered) + ' ' + U(f.line.unit) : '—'}</td><td class="num">${f.packets ? qf(f.packets) : '—'}</td><td class="num">${f.kg ? qf(f.kg) : '—'}</td><td class="num">${f.resale ? money(f.resale) : '—'}</td></tr>`).join('')}
-      <tr class="tfoot"><td><b>Total</b></td><td></td><td></td><td class="num">${n0(r.packets)}</td><td class="num">${n1(r.kg)}</td><td class="num">${r.resale ? money(r.resale) : ''}</td></tr></tbody></table></div>
+      <tr class="tfoot"><td><b>Total</b></td><td></td><td></td><td class="num">${n0(r.packets)}</td><td class="num">${n3(r.kg)}</td><td class="num">${r.resale ? money(r.resale) : ''}</td></tr></tbody></table></div>
     ${inv.length ? `<div class="sech" style="margin-top:14px">Invoice</div><div class="otw"><table class="otab rt"><thead><tr><th>Line</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Disc.</th><th class="num">Total</th></tr></thead><tbody>
       ${inv.map(f => `<tr><td>${esc(f.inv.description || item(f.item)?.name)}</td><td class="num">${qf(f.inv.qty)} ${f.inv.unit === 'kg' ? 'kg' : f.inv.unit === 'pack' ? 'packets' : 'units'}</td><td class="num">${money(f.inv.price)}</td><td class="num">${Number(f.inv.discount) ? qf(f.inv.discount) + '%' : ''}</td><td class="num">${money(f.amt)}</td></tr>`).join('')}
       <tr class="tfoot"><td><b>Total</b></td><td></td><td></td><td></td><td class="num"><b>${money(r.amt)}</b></td></tr></tbody></table></div>` : ''}
@@ -2354,7 +2356,7 @@ function rCustPage(D) {
       <div class="rkpi"><i>Kg sent</i><b>${n0(T.kg)}</b>${rVs(T.kg, TP.kg)}</div><div class="rkpi"><i>£ invoiced</i><b>${m0(T.amt)}</b>${rVs(T.amt, TP.amt)}</div><div class="rkpi"><i>Avg invoice</i><b>${m0(avg)}</b>${rVs(avg, avgP)}</div></div>
     <div class="rgrid g2"><div class="card"><div class="sech">${T.amt ? '£ invoiced' : 'Kg sent'} per week</div>${rLine(D, all, T.amt ? 'amt' : 'kg', T.amt ? m0 : n1)}</div>
       <div class="card"><div class="sech">Top items</div><table class="otab rt"><tbody>${its.map(r => `<tr><td><a class="rlink" data-pg="item:${r.k}">${esc(r.name)}</a>${r.type !== 'plain' && !item(r.k)?.packs_for ? ` <span class="muted">(${RTYPE[r.type].toLowerCase()})</span>` : ''}</td>
-        <td style="width:38%"><div class="rbar"><span style="width:${r.amt ? r.amt / mxA * 100 : (r.packets || r.kg) / mxP * 100}%;${r.amt ? '' : 'background:#9aa3bf'}"></span></div></td><td class="num">${r.amt ? m0(r.amt) : r.packets ? n0(r.packets) + ' pk' : n1(r.kg) + ' kg'}</td></tr>`).join('') || '<tr><td class="muted">Nothing sent in these dates</td></tr>'}</tbody></table></div></div>
+        <td style="width:38%"><div class="rbar"><span style="width:${r.amt ? r.amt / mxA * 100 : (r.packets || r.kg) / mxP * 100}%;${r.amt ? '' : 'background:#9aa3bf'}"></span></div></td><td class="num">${r.amt ? m0(r.amt) : r.packets ? n0(r.packets) + ' pk' : n3(r.kg) + ' kg'}</td></tr>`).join('') || '<tr><td class="muted">Nothing sent in these dates</td></tr>'}</tbody></table></div></div>
     <div class="card" style="margin-top:14px"><div class="fbar" style="justify-content:space-between;margin:0 0 6px"><div class="sech" style="margin:0">All orders${pend ? ` <span class="muted">· ${pend} more not sent yet</span>` : ''}</div>
       <div class="rrw">${[['all', 'All'], ['inv', 'Invoiced'], ['not', 'Not invoiced']].map(([k, t]) => `<button class="chip ${R.page.f === k ? 'on' : ''}" data-of="${k}">${t}</button>`).join('')}</div></div>
       ${shown.length ? rOrderTable(D, shown, F) : '<div class="empty">No orders</div>'}<div class="muted rhint">Click an order to see every line and its invoice</div></div>`;
@@ -2362,15 +2364,15 @@ function rCustPage(D) {
   document.querySelectorAll('[data-of]').forEach(x => x.onclick = () => { R.page.f = x.dataset.of; rCustPage(D); });
   document.querySelectorAll('[data-ro]').forEach(r => r.onclick = () => rOrder(D, Number(r.dataset.ro)));
   document.querySelectorAll('[data-pg]').forEach(x => x.onclick = () => { R.page = { k: 'item', id: Number(x.dataset.pg.split(':')[1]) }; reportsScreen(); });
-  const fname = `em-h-${(c?.name || 'customer').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${D.a}-to-${D.b}`;
+  const fname = `em-h-${(c?.name || 'customer').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${D.a}-to-${D.b} ${stamp()}`;
   document.querySelectorAll('[data-exp]').forEach(x => x.onclick = () => safe(async () => {
     const itRows = [['Item', 'Type', 'Orders', 'Packets / units', 'Kg sent', '£ invoiced'], ...rGroup(F, 'item').sort((p, q2) => q2.amt - p.amt).map(r => [r.name, RTYPE[r.type], r.orders.size, r.packets, Math.round(r.kg * 1000) / 1000, Math.round(r.amt * 100) / 100])];
     if (x.dataset.exp === 'xlsx') return rXlsx([['Summary', [[c?.name], [`${ukDate(D.a)} – ${ukDate(D.b)}`], [], ['Orders', oIds.length], ['Packets / units', T.packets], ['Kg sent', Math.round(T.kg * 1000) / 1000], ['£ invoiced', Math.round(T.amt * 100) / 100], [], ...itRows]],
       ['Orders', rOrdersSheet(D, F)], ['Lines', rLinesSheet(D, F)]], fname + '.xlsx');
-    rPrint(c?.name || '', `${ukDate(D.a)} – ${ukDate(D.b)}`, [['Orders', oIds.length], ['Packets / units', n0(T.packets)], ['Kg sent', n1(T.kg)], ['£ invoiced', money(T.amt)]],
+    rPrint(c?.name || '', `${ukDate(D.a)} – ${ukDate(D.b)}`, [['Orders', oIds.length], ['Packets / units', n0(T.packets)], ['Kg sent', n3(T.kg)], ['£ invoiced', money(T.amt)]],
       `<h3>Items</h3><table><thead><tr>${itRows[0].map((h, i) => `<th${i > 1 ? ' class="r"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${itRows.slice(1).map(r => `<tr>${r.map((v, i) => `<td${i > 1 ? ' class="r"' : ''}>${i === 5 ? money(v) : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
        <h3>Orders</h3><table><thead><tr><th>Order</th><th>Delivered</th><th class="r">Packets / units</th><th class="r">Kg</th><th class="r">£</th><th>Invoice</th></tr></thead><tbody>${oIds.map(o => { const od = D.oById.get(o), r = rAgg(F.filter(f => f.o === o));
-         return `<tr><td>#${o}</td><td>${ukDate(od.delivery_date)}</td><td class="r">${n0(r.packets)}</td><td class="r">${n1(r.kg)}</td><td class="r">${r.amt ? money(r.amt) : '—'}</td><td>${esc(od.invoice_number || (od.status === 'invoiced' ? 'invoiced' : 'to invoice'))}</td></tr>`; }).join('')}</tbody></table>`);
+         return `<tr><td>#${o}</td><td>${ukDate(od.delivery_date)}</td><td class="r">${n0(r.packets)}</td><td class="r">${n3(r.kg)}</td><td class="r">${r.amt ? money(r.amt) : '—'}</td><td>${esc(od.invoice_number || (od.status === 'invoiced' ? 'invoiced' : 'to invoice'))}</td></tr>`; }).join('')}</tbody></table>`);
   }));
 }
 function rItemPage(D) {
@@ -2393,11 +2395,11 @@ function rItemPage(D) {
   rWirePage();
   document.querySelectorAll('[data-ro]').forEach(r => r.onclick = () => rOrder(D, Number(r.dataset.ro)));
   document.querySelectorAll('[data-pg]').forEach(x => x.onclick = () => { R.page = { k: 'cust', id: Number(x.dataset.pg.split(':')[1]) }; reportsScreen(); });
-  const fname = `em-h-${(it?.name || 'item').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${D.a}-to-${D.b}`;
+  const fname = `em-h-${(it?.name || 'item').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${D.a}-to-${D.b} ${stamp()}`;
   document.querySelectorAll('[data-exp]').forEach(x => x.onclick = () => safe(async () => {
     const cRows = [['Customer', 'Orders', 'Packets / units', 'Kg sent', '£ invoiced', 'Lowest price', 'Highest price', 'Last price'], ...cs.map(r => { const p = price.get(r.k); return [r.name, r.orders.size, r.packets, Math.round(r.kg * 1000) / 1000, Math.round(r.amt * 100) / 100, p ? p.min : '', p ? p.max : '', p ? p.last : '']; })];
     if (x.dataset.exp === 'xlsx') return rXlsx([['Customers', [[it?.name], [`${ukDate(D.a)} – ${ukDate(D.b)}`], [], ...cRows]], ['Orders', rOrdersSheet(D, F)], ['Lines', rLinesSheet(D, F)]], fname + '.xlsx');
-    rPrint(it?.name || '', `${ukDate(D.a)} – ${ukDate(D.b)}`, [['Orders', oIds.length], ['Packets / units', n0(T.packets)], ['Kg sent', n1(T.kg)], ['£ invoiced', money(T.amt)]],
+    rPrint(it?.name || '', `${ukDate(D.a)} – ${ukDate(D.b)}`, [['Orders', oIds.length], ['Packets / units', n0(T.packets)], ['Kg sent', n3(T.kg)], ['£ invoiced', money(T.amt)]],
       `<table><thead><tr>${cRows[0].map((h, i) => `<th${i ? ' class="r"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${cRows.slice(1).map(r => `<tr>${r.map((v, i) => `<td${i ? ' class="r"' : ''}>${i >= 4 && v !== '' ? money(v) : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
   }));
 }
@@ -2441,7 +2443,7 @@ function rPrint(title, sub, kpis, tableHtml) {
   $('#print').innerHTML = `<h1>${esc(title)}</h1><div class="pr-sub">${esc(sub)}</div>
     <div class="pr-k">${kpis.map(([k, v]) => `<span><b>${esc(v)}</b>${esc(k)}</span>`).join('')}</div>${tableHtml}
     <div class="pr-foot">Em H Butchers · printed ${new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>`;
-  const t = document.title; document.title = title.replace(/[^\w \-–]+/g, ''); window.print(); document.title = t;
+  const t = document.title; document.title = `${title.replace(/[^\w \-–']+/g, '')} ${stamp()}`; window.print(); document.title = t;
 }
 
 /* ================= SETTINGS shell ================= */
