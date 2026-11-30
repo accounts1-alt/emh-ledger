@@ -535,7 +535,7 @@
   .rkpi { background: #fff; border-radius: 16px; padding: 12px 16px; box-shadow: 0 1px 2px rgba(29,42,91,.06); } .rkpi i { font-style: normal; font-size: 11px; font-weight: 900; color: #8a93ad; text-transform: uppercase; }
   .rkpi b { display: block; font-size: 24px; color: #1d2a5b; } .rkpi s { text-decoration: none; font-size: 12px; font-weight: 800; } .rkpi s.up { color: #14a073; } .rkpi s.dn { color: #e5484d; }
   .rnote { margin: 8px 2px 14px; font-size: 13px; } .rhint { font-size: 12px; padding: 8px 16px 4px; }
-  .rgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 14px; align-items: start; } .rgrid.g2 { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .rgrid { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.6fr); gap: 14px; align-items: start; } .rgrid.g2 { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
   .rchartc { padding: 16px 18px; } .rchartc .hbar { grid-template-columns: minmax(90px, 170px) minmax(0, 1fr) 90px; font-size: 14px; }
   .rcols { display: flex; align-items: flex-end; gap: 6px; height: 220px; padding-top: 18px; border-bottom: 1px solid #e6e9f2; }
   .rcol { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; position: relative; }
@@ -553,11 +553,13 @@
   .pmlist { max-height: 50vh; overflow: auto; margin: 10px 0; display: grid; } .pmr { display: flex; gap: 10px; align-items: center; padding: 8px 6px; border-bottom: 1px solid #eef0f7; font-weight: 700; }
   .pmb { border: 0; background: none; text-align: left; justify-content: space-between; cursor: pointer; font-size: 15px; color: #1d2a5b; border-bottom: 1px solid #eef0f7; } .pmb:hover { background: #f3f5fb; }
   @media (max-width: 1000px) { .rkpis, .rkpis.k5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .rgrid, .rgrid.g2 { grid-template-columns: 1fr; } }
-  .rinfo { display: block; font-size: 12px; font-weight: 600; color: #8a93ad; margin-top: 1px; } tr.rtopr td { font-weight: 700; } tr.rpk td { font-size: 13px; } tr.rpk td:first-child { padding-left: 54px !important; }
+  .rkus { box-shadow: inset 4px 0 0 #c9cfe2, 0 1px 2px rgba(29,42,91,.06); }
+  th.rsep, td.rsep { border-left: 3px solid #c9cfe2 !important; padding-left: 16px !important; } th.rsep { position: relative; }
+  .rtable .otab.rt td:first-child { white-space: normal; } .rinfo { display: block; white-space: normal; font-size: 12px; font-weight: 600; color: #8a93ad; margin-top: 1px; } tr.rtopr td { font-weight: 700; } tr.rpk td { font-size: 13px; } tr.rpk td:first-child { padding-left: 54px !important; }
   @media print { #print table.rp { font-size: 9.5pt; } #print table.rp td, #print table.rp th { padding: 3px 6px; border-bottom: 1px solid #ddd; } #print table.rp th { border-bottom: 2px solid #000; font-size: 8pt; }
     #print tr.rph td { background: #eef0f6 !important; font-weight: 700; font-size: 10.5pt; padding-top: 7px; padding-bottom: 6px; border-top: 1.5px solid #555; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     #print .rpi { font-weight: 400; font-size: 8.5pt; color: #444; } #print tr.rpl td:first-child { padding-left: 16px; } #print tr.rpl:not(.rpp) td { font-weight: 600; } #print tr.rpp td { color: #333; font-size: 9pt; } #print tr.rpp td:first-child { padding-left: 30px; }
-    #print tr.rpt2 td { font-weight: 700; border-top: 2px solid #000; border-bottom: 0; font-size: 10.5pt; padding-top: 6px; } #print table.rp tr { break-inside: avoid; } }
+    #print .rsep { border-left: 2px solid #000 !important; } #print tr.rpt2 td { font-weight: 700; border-top: 2px solid #000; border-bottom: 0; font-size: 10.5pt; padding-top: 6px; } #print table.rp tr { break-inside: avoid; } }
   @media print { #print .pr-k { display: flex; gap: 18px; margin: 4px 0 14px; } #print .pr-k span { border: 1px solid #999; padding: 6px 10px; font-size: 10pt; } #print .pr-k b { display: block; font-size: 14pt; } #print h3 { margin: 16px 0 6px; } }
   .hide { display: none !important; }
 </style>
@@ -2148,15 +2150,16 @@ async function reportsScreen() {
   if (rows.length <= 3) rows.forEach(r => R.open.add(g1 + ':' + r.k));
   const chip = (k, t, on, attr) => `<button class="chip ${on ? 'on' : ''}" ${attr}="${k}">${t}</button>`;
   const pickTxt = (L, nm) => !L.length ? 'All' : L.length === 1 ? esc(nm(L[0])) : L.length + ' chosen';
-  const cols = [['Orders', r => r.orders.size], ['Packets / units', r => n0(r.packets)], ['Kg sent', r => n1(r.kg)], ['£ invoiced', r => `<b>${m0(r.amt)}</b>`], ['£/kg', r => r.ikg && r.iamt ? money(r.iamt / r.ikg) : '—']].concat(T.resale ? [['Resale £', r => m0(r.resale)]] : []);
+  // what the customer got (packets, kg, resale) | what we charged (after the line)
+  const cols = [['Orders', r => r.orders.size], ['Packets / units', r => n0(r.packets)], ['Kg sent', r => n1(r.kg)], ...(T.resale ? [['Resale £', r => m0(r.resale)]] : []), ['£/kg', r => r.ikg && r.iamt ? money(r.iamt / r.ikg) : '—', 'rsep'], ['£ invoiced', r => `<b>${m0(r.amt)}</b>`]];
   if (g1 === 'order') cols.shift();   // every row is one order
   const nameCell = (d, r, sub) => (d === 'cust' || d === 'item') ? `<a class="rlink" data-pg="${d}:${r.k}">${esc(r.name)}</a>` : d === 'order' ? `<a class="rlink" data-ord="${r.k}">${esc(r.name)}</a> <span class="rinfo">${esc(rOrdInfo(D.oById.get(r.k), !(R.cust.length === 1)))}</span>` : esc(r.name);
   const rowHtml = (d, r, path, sub) => `<tr class="${sub ? 'rsub' : 'rtopr'} ${sub && d === 'item' && rIsPk(r) ? 'rpk' : ''}"><td>${!sub && g2 ? `<button class="rtog" data-tog="${esc(path)}">${R.open.has(path) ? '▾' : '▸'}</button>` : ''}${nameCell(d, r, sub)}</td>
-    ${cols.map(([, f]) => `<td class="num rdrill" data-dr="${esc(path)}">${f(r)}</td>`).join('')}</tr>`;
+    ${cols.map(([, f, c]) => `<td class="num rdrill ${c || ''}" data-dr="${esc(path)}">${f(r)}</td>`).join('')}</tr>`;
   const DR = new Map();
   const body = rows.map(r => { const p = g1 + ':' + r.k; DR.set(p, r.facts);
     return rowHtml(g1, r, p, false) + (R.open.has(p) ? r.subs.map(s => { const sp = p + '|' + g2 + ':' + s.k; DR.set(sp, s.facts); return rowHtml(g2, s, sp, true); }).join('') : ''); }).join('');
-  const tot = `<tr class="tfoot"><td><b>Total</b></td>${cols.map(([, f]) => `<td class="num">${f(T)}</td>`).join('')}</tr>`;
+  const tot = `<tr class="tfoot"><td><b>Total</b></td>${cols.map(([, f, c]) => `<td class="num ${c || ''}">${f(T)}</td>`).join('')}</tr>`;
   const views = (R.views || []).map(v => `<span class="chip rview" data-vw="${v.id}">★ ${esc(v.name)}<button class="rvx" data-vx="${v.id}" title="Delete">✕</button></span>`).join('');
   const typeOk = R.type !== 'all';
   $('#view').innerHTML = `
@@ -2177,11 +2180,11 @@ async function reportsScreen() {
       <div class="rkpi"><i>Customers</i><b>${new Set(F.map(f => f.cust)).size}</b></div>
       <div class="rkpi"><i>Packets / units</i><b>${n0(T.packets)}</b>${rVs(T.packets, TP.packets)}</div>
       <div class="rkpi"><i>Kg sent</i><b>${n0(T.kg)}</b>${rVs(T.kg, TP.kg)}</div>
-      <div class="rkpi"><i>£ invoiced</i><b>${m0(T.amt)}</b>${rVs(T.amt, TP.amt)}</div>
-      <div class="rkpi"><i>Resale £</i><b>${m0(T.resale)}</b>${rVs(T.resale, TP.resale)}</div></div>
+      <div class="rkpi"><i>Resale £</i><b>${m0(T.resale)}</b>${rVs(T.resale, TP.resale)}</div>
+      <div class="rkpi rkus"><i>£ invoiced</i><b>${m0(T.amt)}</b>${rVs(T.amt, TP.amt)}</div></div>
     <div class="muted rnote">${ukDate(a)} – ${ukDate(b)} · by delivery date · “vs before” = the same length of time just before${D.orders.some(o => o.delivery_date >= a && o.status === 'fulfilled') ? ` · ${D.orders.filter(o => o.delivery_date >= a && o.status === 'fulfilled').length} sent but not invoiced yet (not in the £)` : ''}</div>
     ${rows.length ? `<div class="rgrid"><div class="card rchartc"><div class="sech">${RMET[met]} by ${RDIM[g1].toLowerCase()}${g2 && ((rTime(g1) && g1 !== 'order' && !rTime(g2)) || (rTime(g2) && g2 !== 'order' && !rTime(g1))) ? ' · top 5 ' + RDIM[rTime(g1) ? g2 : g1].toLowerCase() + 's' : ''}</div>${rChart(F, g1, g2, met)}</div>
-      <div class="card rtable"><div class="otw"><table class="otab rt"><thead><tr><th>${RDIM[g1]}${g2 ? ' / ' + RDIM[g2].toLowerCase() : ''}</th>${cols.map(([h]) => `<th class="num">${h}</th>`).join('')}</tr></thead>
+      <div class="card rtable"><div class="otw"><table class="otab rt"><thead><tr><th>${RDIM[g1]}${g2 ? ' / ' + RDIM[g2].toLowerCase() : ''}</th>${cols.map(([h, , c]) => `<th class="num ${c || ''}">${h}</th>`).join('')}</tr></thead>
         <tbody>${body}${rows.length > 1 ? tot : ''}</tbody></table></div><div class="muted rhint">Click a name to open it · click a number to see the orders behind it</div></div></div>`
       : '<div class="card"><div class="empty">Nothing sent in these dates</div></div>'}`;
   // ----- wiring -----
@@ -2213,17 +2216,17 @@ async function reportsScreen() {
   // exports
   const title = `${RDIM[g1]}${g2 ? ' / ' + RDIM[g2].toLowerCase() : ''}`;
   const flat = () => { const out = []; rows.forEach(r => { out.push([r.name, '', r]); r.subs.forEach(s => out.push([r.name, s.name, s])); }); return out; };
-  const numRow = r => [...(g1 === 'order' ? [] : [r.orders.size]), Math.round(r.packets * 1000) / 1000, Math.round(r.kg * 1000) / 1000, Math.round(r.amt * 100) / 100, r.ikg && r.iamt ? Math.round(r.iamt / r.ikg * 100) / 100 : '', Math.round(r.resale * 100) / 100];
+  const numRow = r => [...(g1 === 'order' ? [] : [r.orders.size]), Math.round(r.packets * 1000) / 1000, Math.round(r.kg * 1000) / 1000, Math.round(r.resale * 100) / 100, '|', r.ikg && r.iamt ? Math.round(r.iamt / r.ikg * 100) / 100 : '', Math.round(r.amt * 100) / 100];
   const oCols = g1 === 'order' || g2 === 'order', oDim = g1 === 'order' ? 1 : 2;
   const oRow = (n1_, n2) => { if (!oCols) return []; const id = Number(String(oDim === 1 ? n1_ : n2).replace('#', '')), o = D.oById.get(id); return o ? [o.delivery_date, o.fulfilled_at ? new Date(o.fulfilled_at).toLocaleDateString('en-CA') : '', cust(o.customer_id)?.name || '', o.invoice_number || (o.status === 'invoiced' ? 'invoiced' : 'not invoiced')] : ['', '', '', '']; };
-  const H = [RDIM[g1], ...(g2 ? [RDIM[g2]] : []), ...(oCols ? ['Delivered', 'Packed', 'Customer', 'Invoice'] : []), ...(g1 === 'order' ? [] : ['Orders']), 'Packets / units', 'Kg sent', '£ invoiced', '£/kg', 'Resale £'];
+  const H = [RDIM[g1], ...(g2 ? [RDIM[g2]] : []), ...(oCols ? ['Delivered', 'Packed', 'Customer', 'Invoice'] : []), ...(g1 === 'order' ? [] : ['Orders']), 'Packets / units', 'Kg sent', 'Resale £', '|', '£/kg', '£ invoiced'];
   const sumRows = () => [H, ...flat().map(([n1_, n2, r]) => [n1_, ...(g2 ? [n2] : []), ...(oCols ? (oDim === 1 || n2 ? oRow(n1_, n2) : ['', '', '', '']) : []), ...numRow(r)]), ['Total', ...(g2 ? [''] : []), ...(oCols ? ['', '', '', ''] : []), ...numRow(T)]];
   const fname = `em-h-report-${a}-to-${b}`;
   document.querySelectorAll('[data-exp]').forEach(x => x.onclick = () => safe(async () => {
     const k = x.dataset.exp, desc = rFilterText(a, b);
     if (k === 'csv') return rCsv(sumRows(), fname + '.csv');
     if (k === 'xlsx') return rXlsx([['Summary', [[`Em H report · ${desc}`], [], ...sumRows()]], ['Lines', rLinesSheet(D, F)], ['Orders', rOrdersSheet(D, F)]], fname + '.xlsx');
-    rPrint(`Em H report – by ${title.toLowerCase()}`, desc, [['Orders', T.orders.size], ['Packets / units', n0(T.packets)], ['Kg sent', n1(T.kg)], ['£ invoiced', money(T.amt)], ...(T.resale ? [['Resale £', money(T.resale)]] : [])],
+    rPrint(`Em H report – by ${title.toLowerCase()}`, desc, [['Orders', T.orders.size], ['Packets / units', n0(T.packets)], ['Kg sent', n1(T.kg)], ...(T.resale ? [['Resale £', money(T.resale)]] : []), ['£ invoiced', money(T.amt)]],
       rPdfTable(title, cols, flat(), T, (d, k) => d === 'order' ? rOrdInfo(D.oById.get(Number(k)), !(R.cust.length === 1)) : '', g1, g2));
   }));
 }
@@ -2399,13 +2402,13 @@ function rItemPage(D) {
 function rPdfTable(title, cols, flat, T, info, g1, g2) {
   const v = h => { const t = String(h).replace(/<[^>]+>/g, ''); return t === '—' ? '' : t; };
   const tops = new Map(); flat.forEach(([n1_, n2, r]) => { if (!n2) tops.set(n1_, r); });
-  let html = `<table class="rp"><thead><tr><th>${esc(title)}</th>${cols.map(([h]) => `<th class="r">${h}</th>`).join('')}</tr></thead><tbody>`;
+  let html = `<table class="rp"><thead><tr><th>${esc(title)}</th>${cols.map(([h, , c]) => `<th class="r ${c || ''}">${h}</th>`).join('')}</tr></thead><tbody>`;
   flat.forEach(([n1_, n2, r]) => {
-    if (!n2) { const inf = info(g1, r.k); html += `<tr class="rph"><td>${esc(r.name)}${inf ? `<div class="rpi">${esc(inf)}</div>` : ''}</td>${cols.map(([, f]) => `<td class="r">${v(f(r))}</td>`).join('')}</tr>`; return; }
+    if (!n2) { const inf = info(g1, r.k); html += `<tr class="rph"><td>${esc(r.name)}${inf ? `<div class="rpi">${esc(inf)}</div>` : ''}</td>${cols.map(([, f, c]) => `<td class="r ${c || ''}">${v(f(r))}</td>`).join('')}</tr>`; return; }
     const inf = info(g2, r.k), pk = g2 === 'item' && rIsPk(r);
-    html += `<tr class="rpl ${pk ? 'rpp' : ''}"><td>${esc(n2)}${inf ? `<div class="rpi">${esc(inf)}</div>` : ''}</td>${cols.map(([, f]) => `<td class="r">${v(f(r))}</td>`).join('')}</tr>`;
+    html += `<tr class="rpl ${pk ? 'rpp' : ''}"><td>${esc(n2)}${inf ? `<div class="rpi">${esc(inf)}</div>` : ''}</td>${cols.map(([, f, c]) => `<td class="r ${c || ''}">${v(f(r))}</td>`).join('')}</tr>`;
   });
-  return html + `<tr class="rpt2"><td>Total</td>${cols.map(([, f]) => `<td class="r">${v(f(T))}</td>`).join('')}</tr></tbody></table>`;
+  return html + `<tr class="rpt2"><td>Total</td>${cols.map(([, f, c]) => `<td class="r ${c || ''}">${v(f(T))}</td>`).join('')}</tr></tbody></table>`;
 }
 function rLinesSheet(D, F) {
   return [['Delivered', 'Order', 'Customer', 'Status', 'Invoice no.', 'Kind', 'Item', 'Type', 'Packets / units', 'Kg sent', 'Resale £', 'Invoice qty', 'Invoice unit', 'Price', 'Discount %', '£ invoiced'],
