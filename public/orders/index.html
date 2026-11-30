@@ -1342,7 +1342,7 @@ async function openWeigh(o) {
     pgs.innerHTML = ['beef', 'chicken'].map(list => {
       const rows = lines.map((l, ix) => [l, ix]).filter(([l]) => listOf(l.newItem) === list);
       if (!rows.length) return '';
-      return `<div class="wpg"><div class="wpgr wpgh"><span>${LISTS[list]}</span><span>Ordered</span><span>Packets</span><span>Kg${list === 'chicken' ? ' <i>(optional)</i>' : ''}</span><span>Resale £ <i>(optional)</i></span></div>
+      return `<div class="wpg"><div class="wpgr wpgh"><span>${LISTS[list]}</span><span>Ordered</span><span>Packets</span><span>Kg <i>(optional)</i></span><span>Resale £ <i>(optional)</i></span></div>
         ${rows.map(([l, ix]) => `<div class="wpgr"><span class="wn">${esc(item(l.newItem)?.name)}${l.added_by_ops ? ' <span class="tg tg-add">added</span>' : ''}${l.id && !l.added_by_ops && !l.later ? ` <button class="lk wpl" data-pl="${ix}" title="Send the rest on a new order">send later</button>` : ''}</span><span class="wo">${l.added_by_ops ? '—' : qf(l.qty_ordered)}</span>
           <input class="wpm nav ${pmCls(l)}" data-ix="${ix}" inputmode="numeric" value="${esc(l.pm)}"><input class="wpw nav" data-ix="${ix}" inputmode="decimal" value="${esc(l.w)}"><input class="wrv nav" data-ix="${ix}" inputmode="decimal" value="${esc(l.rv)}"></div>
           ${l.later ? `<div class="wplater">→ New order on <input type="date" data-pld="${ix}" value="${esc(l.ld)}"> for <input data-plq="${ix}" inputmode="numeric" value="${esc(l.lq)}"> packets <button class="lk" data-plu="${ix}">undo</button></div>` : ''}`).join('')}</div>`;
@@ -1446,8 +1446,7 @@ async function openWeigh(o) {
         const sent = Number(l.pm) > 0 || isNum(l.w) && Number(l.w) > 0;
         l.notSent = !sent;                                     // left empty = not sent
         if (!sent) continue;
-        if (listOf(l.newItem) === 'chicken' && !isNum(l.pm)) throw new Error(`${n}: how many packets?`);
-        if (listOf(l.newItem) === 'beef' && !isNum(l.w)) throw new Error(`${n}: fill in the kg${isNum(l.pm) ? ` (${qf(l.pm)} packets)` : ''}`);
+        if (!isNum(l.pm)) throw new Error(`${n}: how many packets?`);   // the kg is optional on packing items
         continue;
       }
       if (!/^\d+$/.test(l.t)) throw new Error(`${n}: trays must be a whole number`);
