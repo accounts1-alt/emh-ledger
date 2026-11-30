@@ -520,6 +520,10 @@
   .shnew { margin-top: 10px; border-style: dashed; font-size: 15px; padding: 8px 12px; background: #fff; }
   .wpl { font-size: 13px; margin-left: 6px; } .wplater { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px 10px; background: #fff8ec; border-radius: 10px; margin: 2px 0 6px; font-size: 14px; font-weight: 700; color: #8a5a00; }
   .wplater input { width: auto; padding: 5px 8px; font-size: 14px; } .wplater input[data-plq] { width: 70px; text-align: right; }
+  .itasks .otask.done .ttx { color: #14a073; text-decoration: line-through; } .itasks .otask.done .cbx { background: #14a073; border-color: #14a073; color: #fff; display: grid; place-items: center; font-size: 12px; }
+  .pcard .pcl > div.pgh { color: #1d2a5b; font-weight: 800; background: #f3f5fb; margin: 4px -8px 0; padding: 5px 8px; border-radius: 8px; border-top: 0; } .pcard .pcl > div.pgh + div { border-top: 0; }
+  .wpsum { background: #eef1fa; border-radius: 10px; padding: 8px 10px; font-weight: 800; color: #1d2a5b; border-bottom: 0; } .wpsum span:not(.wn) { text-align: right; }
+  tr.pkd td { background: #f3f5fb; font-weight: 700; }
   .hide { display: none !important; }
 </style>
 </head>
@@ -763,7 +767,8 @@ const isPreset = t => PRESETS.some(p => p.text.trim().toLowerCase() === (t || ''
 /* ---- the app's own item lists ---- */
 const LISTS = { plain: 'Plain items', beef: 'Beef packing', chicken: 'Chicken packing' };
 const listOf = id => item(id)?.list || 'xero';
-const isPack = id => ['beef', 'chicken'].includes(listOf(id));   // packing items: their price on an invoice is optional
+const isPack = id => ['beef', 'chicken'].includes(listOf(id));
+const PKD = L => items.find(i => i.packs_for === L);   // the plain item 'Packaged Beef' / 'Packaged Chicken' that stands for a packing group   // packing items: their price on an invoice is optional
 const xDesc = it => (it?.xero_desc || it?.xero_name || it?.name || '').trim();   // the line text on the Xero invoice
 const appItems = l => items.filter(i => i.list === l && i.active !== false && !i.orphaned).sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name));
 let PARTS = [];   // what one chicken gives: [{part, per_bird}]
@@ -904,7 +909,7 @@ function drawLines(focusLast) {
       <button class="link" data-rm>✕ remove</button>
       ${l.packing?.length ? `<div class="muted" style="flex-basis:100%;font-size:13px">Packing (older order): ${l.packing.map(r => `${r.qty_planned !== '' ? r.qty_planned + ' × ' : ''}${esc(r.how)}`).join(', ')}</div>` : ''}`;
     box.appendChild(row);
-    const c = combo(row.querySelector('.c'), { list: () => l.item_id && listOf(l.item_id) === 'xero' ? [item(l.item_id), ...appItems('plain')] : appItems('plain'), value: l.item_id, placeholder: 'Type item name…', addWord: 'plain item', onAdd: n => newItem(n, 'plain'), onPick: id => { l.item_id = id;
+    const c = combo(row.querySelector('.c'), { list: () => l.item_id && listOf(l.item_id) === 'xero' ? [item(l.item_id), ...appItems('plain').filter(i => !i.packs_for)] : appItems('plain').filter(i => !i.packs_for), value: l.item_id, placeholder: 'Type item name…', addWord: 'plain item', onAdd: n => newItem(n, 'plain'), onPick: id => { l.item_id = id;
       if (!l.unit && LAST_UNIT[id]) { l.unit = LAST_UNIT[id]; row.querySelectorAll('.tog button').forEach(x => x.classList.toggle('on', x.dataset.u === l.unit)); row.querySelector('.tog').classList.remove('need'); }
       row.querySelector('.q').focus(); } });
     row.querySelector('.q').oninput = e => l.qty_ordered = e.target.value.trim();
@@ -938,7 +943,7 @@ function drawBeef() {
   box.innerHTML = `<div class="osec"><div class="osh"><b>Beef packing</b> <span class="muted">packets of each – leave empty what they don’t want</span>
     <button class="link" data-hide style="margin-left:auto">hide</button></div>${sheet('beef', 'data-bp')}
     <div class="muted" data-tot style="margin-top:6px"></div></div>`;
-  const tot = () => { const n = appItems('beef').reduce((a, i) => a + (Number(packLine(i.id)?.qty_ordered) || 0), 0); box.querySelector('[data-tot]').textContent = n ? `${qf(n)} packets in total` : ''; };
+  const tot = () => { const n = appItems('beef').reduce((a, i) => a + (Number(packLine(i.id)?.qty_ordered) || 0), 0); box.querySelector('[data-tot]').textContent = n ? `📦 ${PKD('beef')?.name || 'Beef packing'}: ${qf(n)} packets` : ''; };
   wireNew(box, drawBeef);
   box.querySelectorAll('[data-bp]').forEach(i => i.oninput = () => { setPackets(Number(i.dataset.it), i.value.trim()); i.closest('.shr').classList.toggle('on', !!packLine(Number(i.dataset.it))); tot(); });
   box.querySelector('[data-hide]').onclick = () => { if (appItems('beef').some(i => packLine(i.id)) && !confirm('Remove the beef packing from this order?')) return; appItems('beef').forEach(i => setPackets(i.id, '')); O.showBeef = false; const n = O.notes; drawOrder(); $('#o-notes').value = n; };
@@ -1042,7 +1047,9 @@ async function procScreen() {
     if (isDoneO(o)) return `<button class="pcard done" data-o="${o.id}"><div class="pchd"><span class="pname">✓ ${esc(cust(o.customer_id)?.name)}</span><span class="pnum">#${o.id}</span></div><div class="pci">Done${o.fulfilled_by ? ' by ' + esc(uname(o.fulfilled_by)) : ''}</div></button>`;
     return `<button class="pcard ${o.prep_date < today ? 'late' : ''}" data-o="${o.id}"><div class="pchd"><span class="pname">${esc(cust(o.customer_id)?.name)}</span><span class="pnum">#${o.id}</span></div>
       <div class="pflags">${!o.seen_at ? '<span class="tg tg-new">new</span>' : ''}${o.prep_date < today ? `<span class="tg tg-late">late · ${ukDate(o.prep_date)}</span>` : ''}${o.birds ? `<span class="pbird">🐔 ${qf(o.birds)} chickens</span>` : ''}${w ? `<span class="pcw">${w}/${live.length} weighed</span>` : ''}</div>
-      <div class="pcl">${live.map(l => `<div class="${l.qty_sent != null ? 'ok' : ''}"><span>${l.qty_sent != null ? '✓ ' : ''}${esc(item(l.item_id)?.name)}</span><b>${qf(l.qty_ordered)} ${U(l.unit)}</b></div>`).join('')}</div>${o.notes ? `<div class="pcnote">${esc(o.notes)}</div>` : ''}</button>`;
+      <div class="pcl">${(() => { const row = l => `<div class="${l.qty_sent != null || l.packs_made != null ? 'ok' : ''}"><span>${l.qty_sent != null || l.packs_made != null ? '✓ ' : ''}${esc(item(l.item_id)?.name)}</span><b>${qf(l.qty_ordered)} ${U(l.unit)}</b></div>`;
+        return live.filter(l => !isPack(l.item_id)).map(row).join('') + ['beef', 'chicken'].map(L => { const g = live.filter(l => listOf(l.item_id) === L); if (!g.length) return '';
+          return `<div class="pgh"><span>📦 ${esc(PKD(L)?.name || LISTS[L])}</span><b>${qf(g.reduce((a, l) => a + (Number(l.qty_ordered) || 0), 0))} packets</b></div>` + g.map(row).join(''); }).join(''); })()}</div>${o.notes ? `<div class="pcnote">${esc(o.notes)}</div>` : ''}</button>`;
   };
   const taskRow = t => `<div class="ptask ${t.done ? 'done' : ''}"><button class="tick" data-t="${t.id}" data-dn="${t.done ? 1 : 0}" aria-label="${t.done ? 'Untick' : 'Tick'}"><span class="cbx">${t.done ? '✓' : ''}</span></button>
       <span class="ttx" data-seen="${!t.seen_at && !t.done ? t.id : ''}">${esc(t.text)}${!t.seen_at && !t.done ? ' <span class="tg tg-new">new</span>' : ''}${t.due_date < today ? ` · <b class="late-t">${ukDate(t.due_date)}</b>` : ''}</span></div>`;
@@ -1332,6 +1339,10 @@ async function openWeigh(o) {
   const totals = () => {
     const live = lines.filter(l => !l.mode), sum = f => Math.round(live.filter(f).reduce((a, l) => a + netOf(l), 0) * 1000) / 1000;
     const all = sum(() => true), b = sum(l => listOf(l.newItem) === 'beef'), c = sum(l => listOf(l.newItem) === 'chicken');
+    ['beef', 'chicken'].forEach(L => { const g = live.filter(l => listOf(l.newItem) === L), n = v => Math.round(v * 1000) / 1000;
+      const P = m.querySelector(`[data-psp="${L}"]`); if (!P) return;
+      P.textContent = qf(n(g.reduce((a, l) => a + (Number(l.pm) || 0), 0))) + ' pk'; m.querySelector(`[data-psk="${L}"]`).textContent = qf(n(g.reduce((a, l) => a + (isNum(l.w) ? Number(l.w) : 0), 0))) + ' kg';
+      const rv = g.reduce((a, l) => a + (isNum(l.rv) ? Number(l.rv) : 0), 0); m.querySelector(`[data-psr="${L}"]`).textContent = rv ? money(rv) : ''; });
     const pkt = m.querySelector('[data-pkt]');
     if (pkt) pkt.innerHTML = `<span class="sech">Packing weights</span>${hasBeef ? `<span>Beef packing <b>${qf(b)} kg</b></span>` : ''}${hasChick ? `<span>Chicken packing <b>${qf(c)} kg</b></span>` : ''}`;
     if (hasChick) { const bc = m.querySelector('[data-wbc]'); bc.classList.remove('hide');
@@ -1342,14 +1353,14 @@ async function openWeigh(o) {
     pgs.innerHTML = ['beef', 'chicken'].map(list => {
       const rows = lines.map((l, ix) => [l, ix]).filter(([l]) => listOf(l.newItem) === list);
       if (!rows.length) return '';
-      return `<div class="wpg"><div class="wpgr wpgh"><span>${LISTS[list]}</span><span>Ordered</span><span>Packets</span><span>Kg <i>(optional)</i></span><span>Resale £ <i>(optional)</i></span></div>
+      return `<div class="wpg"><div class="wpgr wpsum"><span class="wn">📦 ${esc(PKD(list)?.name || LISTS[list])}</span><span></span><span data-psp="${list}"></span><span data-psk="${list}"></span><span data-psr="${list}"></span></div><div class="wpgr wpgh"><span>${LISTS[list]}</span><span>Ordered</span><span>Packets</span><span>Kg <i>(optional)</i></span><span>Resale £ <i>(optional)</i></span></div>
         ${rows.map(([l, ix]) => `<div class="wpgr"><span class="wn">${esc(item(l.newItem)?.name)}${l.added_by_ops ? ' <span class="tg tg-add">added</span>' : ''}${l.id && !l.added_by_ops && !l.later ? ` <button class="lk wpl" data-pl="${ix}" title="Send the rest on a new order">send later</button>` : ''}</span><span class="wo">${l.added_by_ops ? '—' : qf(l.qty_ordered)}</span>
           <input class="wpm nav ${pmCls(l)}" data-ix="${ix}" inputmode="numeric" value="${esc(l.pm)}"><input class="wpw nav" data-ix="${ix}" inputmode="decimal" value="${esc(l.w)}"><input class="wrv nav" data-ix="${ix}" inputmode="decimal" value="${esc(l.rv)}"></div>
           ${l.later ? `<div class="wplater">→ New order on <input type="date" data-pld="${ix}" value="${esc(l.ld)}"> for <input data-plq="${ix}" inputmode="numeric" value="${esc(l.lq)}"> packets <button class="lk" data-plu="${ix}">undo</button></div>` : ''}`).join('')}</div>`;
     }).join('');
     pgs.querySelectorAll('.wpm').forEach(i => i.oninput = () => { const l = lines[i.dataset.ix]; l.pm = i.value.trim(); i.classList.remove('match', 'diff'); const c = pmCls(l); if (c) i.classList.add(c); totals(); });
     pgs.querySelectorAll('.wpw').forEach(i => i.oninput = () => { lines[i.dataset.ix].w = i.value.trim(); lines[i.dataset.ix].t = '0'; totals(); });
-    pgs.querySelectorAll('.wrv').forEach(i => i.oninput = () => lines[i.dataset.ix].rv = i.value.trim());
+    pgs.querySelectorAll('.wrv').forEach(i => i.oninput = () => { lines[i.dataset.ix].rv = i.value.trim(); totals(); });
     // packing items can go on a new order too: all of them, or just what wasn't made today
     pgs.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => { const l = lines[b.dataset.pl], ord = Number(l.qty_ordered) || 0, made = Number(l.pm) || 0;
       l.later = true; l.ld = l.ld || isoDay(1); l.lq = qf(made > 0 && made < ord ? ord - made : ord); drawPacks(); totals(); });
@@ -1421,7 +1432,7 @@ async function openWeigh(o) {
   m.querySelector('[data-bkg]')?.addEventListener('input', e => bkg = e.target.value.trim());
   m.querySelector('[data-fkg]')?.addEventListener('input', e => fkg = e.target.value.trim());
   if (m.querySelector('[data-rs]')) m.querySelector('[data-rs]').onclick = e => { resaleOn = !resaleOn; const b = e.currentTarget; b.classList.toggle('on', resaleOn); b.querySelector('b').textContent = resaleOn ? 'ON' : 'OFF'; draw(); };
-  combo(m.querySelector('.ac'), { list: () => [...appItems('plain'), ...appItems('beef'), ...appItems('chicken')], value: null, clear: true, placeholder: '+ Add item', addWord: 'plain item', onAdd: n => newItem(n, 'plain'),
+  combo(m.querySelector('.ac'), { list: () => [...appItems('plain').filter(i => !i.packs_for), ...appItems('beef'), ...appItems('chicken')], value: null, clear: true, placeholder: '+ Add item', addWord: 'plain item', onAdd: n => newItem(n, 'plain'),
     onPick: id => { lines.push({ id: null, item_id: id, newItem: id, added_by_ops: true, w: '', t: '0', mode: null, pack: [], rv: '' }); draw(lines.length - 1); } });
   m.querySelector('.mbox').addEventListener('click', e => { if (!e.target.closest('.dots')) m.querySelectorAll('.dm').forEach(x => x.classList.add('hide')); });
   m.querySelector('.mx').onclick = close; m.querySelector('[data-c]').onclick = close;
@@ -1532,7 +1543,7 @@ async function invScreen() {
   const status = { todo: 'fulfilled', missing: 'fulfilled', done: 'invoiced', waiting: 'new' }[I.tab];
   let qy = sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').eq('status', status);
   qy = I.tab === 'done' ? qy.order('invoiced_at', { ascending: false }).limit(200) : qy.order(I.tab === 'waiting' ? 'prep_date' : 'delivery_date').order('id');
-  const [orders, cnt, itasks] = await Promise.all([q(qy), q(sb.from('ord_orders').select('status').in('status', ['fulfilled', 'new'])), q(sb.from('ord_tasks').select('*').eq('kind', 'inv').eq('done', false).order('due_date').order('created_at'))]);
+  const [orders, cnt, itasks] = await Promise.all([q(qy), q(sb.from('ord_orders').select('status').in('status', ['fulfilled', 'new'])), q(sb.from('ord_tasks').select('*').eq('kind', 'inv').or(`done.eq.false,done_at.gte.${new Date(isoDay(0) + 'T00:00:00').toISOString().replace(/\.\d+Z$/, 'Z')}`).order('due_date').order('created_at'))]);
   orders.forEach(o => { o.lines = o.ord_lines.filter(l => !l.removed).sort((a, b) => a.position - b.position); delete o.ord_lines; });
   const ids = orders.flatMap(o => o.lines.map(l => l.id));
   const [prices, pk, ils, rl] = I.tab === 'waiting' ? [{}, {}, [], []] : await Promise.all([pricesFor(ids), packingFor(ids),
@@ -1568,18 +1579,18 @@ async function invScreen() {
       <button class="chip ${I.tab === 'done' ? 'on' : ''}" data-t="done">Invoiced</button>
       ${status === 'fulfilled' && waitSum ? `<span class="isum">Ready to invoice: <b>${money(waitSum)}</b></span>` : ''}</div>
     <div class="ilay ${I.tab === 'waiting' ? 'nopane' : ''}">
-      <div class="ilist card">${itasks.length ? `<div class="itasks"><div class="dch"><span>Invoicing tasks</span><b>${itasks.length}</b></div>
-          ${itasks.map(t => `<div class="otask"><button class="tick" data-it="${t.id}" aria-label="Tick"><span class="cbx"></span></button><span class="ttx">${esc(t.text)}${!t.seen_at ? ' <span class="tg tg-new">new</span>' : ''}<i class="${t.due_date < today ? 'late-t' : ''}">${t.due_date === today ? 'Today' : ukDate(t.due_date)}</i></span></div>`).join('') || '<div class="pempty">Nothing open</div>'}</div>` : ''}
+      <div class="ilist card">${itasks.length ? `<div class="itasks"><div class="dch"><span>Invoicing tasks</span><b>${itasks.filter(t => !t.done).length}</b></div>
+          ${[...itasks.filter(t => !t.done), ...itasks.filter(t => t.done)].map(t => `<div class="otask ${t.done ? 'done' : ''}"><button class="tick" data-it="${t.id}" data-dn="${t.done ? 1 : 0}" aria-label="${t.done ? 'Untick' : 'Tick'}"><span class="cbx">${t.done ? '✓' : ''}</span></button><span class="ttx">${esc(t.text)}${!t.seen_at && !t.done ? ' <span class="tg tg-new">new</span>' : ''}<i class="${t.due_date < today ? 'late-t' : ''}">${t.due_date === today ? 'Today' : ukDate(t.due_date)}</i></span></div>`).join('') || '<div class="pempty">Nothing open</div>'}</div>` : ''}
         <input class="fsearch" id="i-search" placeholder="🔍 Customer" value="${esc(I.search)}">
         ${groups.length ? groups.map(g => `<div class="igrp"><div class="sech">${I.tab === 'done' ? 'Invoiced ' : I.tab === 'waiting' ? 'Prepare ' : 'Delivered '}${gname(g.k)}</div>${g.list.map(card).join('')}</div>`).join('')
           : `<div class="empty" style="padding:30px 0">${I.tab === 'todo' ? 'Nothing to invoice 👍' : I.tab === 'missing' ? 'No prices missing 👍' : 'Nothing here'}</div>`}</div>
       ${I.tab === 'waiting' ? '' : '<div id="i-pane" class="ipanew"><div class="ipempty">Choose an order on the left</div></div>'}
     </div>`;
   document.querySelectorAll('.fbar [data-t]').forEach(b => b.onclick = () => { I.tab = b.dataset.t; I.sel = null; invScreen(); });
-  document.querySelectorAll('[data-it]').forEach(x => x.onclick = () => safe(async () => { await q(sb.rpc('ord_task_tick', { p_id: Number(x.dataset.it), p_done: true })); toast('Ticked off'); invScreen(); }));
+  document.querySelectorAll('[data-it]').forEach(x => x.onclick = () => safe(async () => { const un = x.dataset.dn === '1'; await q(sb.rpc('ord_task_tick', { p_id: Number(x.dataset.it), p_done: !un })); toast(un ? 'Unticked' : 'Ticked off'); invScreen(); }));
   document.querySelectorAll('[data-ite]').forEach(x => x.onclick = () => taskModal('inv', itasks.find(t => t.id == x.dataset.ite)));
   if ($('#i-addt')) $('#i-addt').onclick = () => taskModal('inv');
-  if (role === 'invoicing') itasks.filter(t => !t.seen_at).forEach(t => sb.rpc('ord_mark_seen', { p_kind: 'task', p_id: t.id }).then(() => {}));
+  if (role === 'invoicing') itasks.filter(t => !t.seen_at && !t.done).forEach(t => sb.rpc('ord_mark_seen', { p_kind: 'task', p_id: t.id }).then(() => {}));
   const isf = () => { const t = I.search.trim().toLowerCase();
     document.querySelectorAll('.irow2').forEach(c => c.style.display = !t || c.dataset.name.includes(t) ? '' : 'none');
     document.querySelectorAll('.igrp').forEach(g => g.style.display = [...g.querySelectorAll('.irow2')].some(c => c.style.display !== 'none') ? '' : 'none'); };
@@ -1597,8 +1608,8 @@ async function invScreen() {
 async function invOpen(o) {
   const edit = o.status === 'fulfilled';
   const toXero = XERO.connected && !cust(o.customer_id)?.is_test;
-  const [saved, plist] = await Promise.all([q(sb.from('ord_invoice_lines').select('*').eq('order_id', o.id).order('position')),
-    q(sb.from('ord_cust_prices').select('*').eq('customer_id', o.customer_id))]);
+  const [saved, plist, rsl] = await Promise.all([q(sb.from('ord_invoice_lines').select('*').eq('order_id', o.id).order('position')),
+    q(sb.from('ord_cust_prices').select('*').eq('customer_id', o.customer_id)), resaleFor(o.lines.map(l => l.id)).catch(() => ({}))]);
   const pl = new Map(plist.map(r => [r.item_id, r]));
   const live = o.lines.filter(l => !l.removed);
   const kgOf = l => l.qty_net != null ? Number(l.qty_net) : null;
@@ -1606,18 +1617,24 @@ async function invOpen(o) {
   const sumKg = f => r3(live.filter(f).reduce((a, l) => a + (kgOf(l) || 0), 0));
   const figs = [['Beef packing', sumKg(l => listOf(l.item_id) === 'beef')], ['Chicken packing', sumKg(l => listOf(l.item_id) === 'chicken')],
  [`Chickens${o.birds ? ` (${qf(o.birds)})` : ''} weighed`, o.bird_kg != null ? Number(o.bird_kg) : 0]].filter(([, v]) => v);
-  const fromOrder = () => live.map(l => {
+  const pkdLines = () => ['beef', 'chicken'].map(L => { const g = live.filter(l => listOf(l.item_id) === L), it = PKD(L); if (!g.length || !it) return null;
+    const packets = g.reduce((a, l) => a + (Number(l.packs_made) || 0), 0), kg = r3(g.reduce((a, l) => a + (kgOf(l) || 0), 0));
+    const r = pl.get(it.id), per = r?.per || (kg ? 'kg' : 'pack'), qty = per === 'kg' ? kg : packets;
+    return { item_id: it.id, description: it.name, qty: qty ? qf(qty) : '', unit: per, price: r ? qf(r.price) : '', kind: 'line' }; }).filter(Boolean);
+  const resaleOf = L => live.filter(l => listOf(l.item_id) === L).reduce((a, l) => a + (rsl[l.id] != null ? Number(rsl[l.id]) : 0), 0);
+  const fromOrder = () => [...pkdLines(), ...live.map(l => {
     const r = pl.get(l.item_id), per = r?.per || (listOf(l.item_id) === 'chicken' ? 'pack' : 'kg');
     const packs = l.packs_made != null ? Number(l.packs_made) : l.unit === 'units' && !l.added_by_ops ? Number(l.qty_ordered) : null;
     const qty = per === 'kg' ? kgOf(l) : packs;
     const price = r ? qf(r.price) : isNum(l.price) && per === 'kg' ? qf(l.price) : '';
     return { item_id: l.item_id, description: item(l.item_id)?.name || '', qty: qty == null || isNaN(qty) ? '' : qf(r3(qty)), unit: per, price, kind: 'line' };
-  });
-  const grpOf = x => isPack(x.item_id) ? listOf(x.item_id) : 'plain';
+  })];
+  const grpOf = x => item(x.item_id)?.packs_for || (isPack(x.item_id) ? listOf(x.item_id) : 'plain');
   const GORD = { plain: 0, beef: 1, chicken: 2 };
-  const sortLines = L => L.map((x, i) => [x, i]).sort((a, b) => GORD[grpOf(a[0])] - GORD[grpOf(b[0])] || a[1] - b[1]).map(a => a[0]);
+  const sortLines = L => L.map((x, i) => [x, i]).sort((a, b) => GORD[grpOf(a[0])] - GORD[grpOf(b[0])] || (item(b[0].item_id)?.packs_for ? 1 : 0) - (item(a[0].item_id)?.packs_for ? 1 : 0) || a[1] - b[1]).map(a => a[0]);
   const needs = x => !isPack(x.item_id);   // plain lines must have qty + price; packing lines only if a price is given
-  let lines = sortLines(saved.length ? saved.map(x => ({ ...x, qty: x.qty != null ? qf(x.qty) : '', price: x.price != null ? qf(x.price) : '', discount: x.discount != null ? qf(x.discount) : '' })) : fromOrder());
+  const savedPlus = L => saved.length && edit ? [...pkdLines().filter(p => !L.some(x => x.item_id === p.item_id)), ...L] : L;
+  let lines = sortLines(savedPlus(saved.length ? saved.map(x => ({ ...x, qty: x.qty != null ? qf(x.qty) : '', price: x.price != null ? qf(x.price) : '', discount: x.discount != null ? qf(x.discount) : '' })) : fromOrder()));
   const lt = x => isNum(x.qty) && isNum(x.price) ? Math.round(Number(x.qty) * Number(x.price) * (1 - (isNum(x.discount) ? Number(x.discount) : 0) / 100) * 100) / 100 : null;
   const tot = () => lines.reduce((a, x) => a + (lt(x) ?? 0), 0);
   const { m, close } = modal(`<div class="inv">
@@ -1646,8 +1663,8 @@ async function invOpen(o) {
     box.innerHTML = lines.map((x, i) => { const bad = needs(x) ? !isNum(x.qty) || !isNum(x.price) : isNum(x.price) && !isNum(x.qty), g = grpOf(x);
       let head = '';
       if (g !== lastG) { lastG = g; const sub = lines.filter(y => grpOf(y) === g).reduce((a, y) => a + (lt(y) ?? 0), 0);
-        head = `<tr class="igh"><td colspan="5">${GN[g]}${g !== 'plain' ? ' <i>price optional</i>' : ''}</td><td class="num">${sub ? money(sub) : ''}</td><td></td></tr>`; }
-      return head + `<tr class="${bad && edit ? 'bad' : ''} ${g !== 'plain' && !isNum(x.price) ? 'nc' : ''}"><td><b>${esc(x.description || item(x.item_id)?.name || '')}</b></td>
+        head = `<tr class="igh"><td colspan="5">${GN[g]}${g !== 'plain' ? ` <i>packing prices optional${resaleOf(g) ? ` · resale ${money(resaleOf(g))}` : ''}</i>` : ''}</td><td class="num">${sub ? money(sub) : ''}</td><td></td></tr>`; }
+      return head + `<tr class="${bad && edit ? 'bad' : ''} ${g !== 'plain' && needs(x) ? 'pkd' : ''} ${g !== 'plain' && !needs(x) && !isNum(x.price) ? 'nc' : ''}"><td><b>${esc(x.description || item(x.item_id)?.name || '')}</b></td>
         <td class="num">${edit ? `<input class="qin" data-q="${i}" inputmode="decimal" list="inv-figs" placeholder="qty" value="${esc(x.qty)}">` : esc(x.qty)}</td>
         <td>${edit ? unitSel(x.unit, i) : unitW(x.unit)}</td>
         <td class="num">${edit ? `<span class="pfx">£</span><input class="price" data-p="${i}" inputmode="decimal" placeholder="${needs(x) ? 'price?' : '—'}" value="${esc(x.price)}"><span class="pfx sfx">${perW(x.unit)}</span>` : money(x.price) + ' ' + perW(x.unit)}</td>
@@ -1714,20 +1731,19 @@ function xeroPreview(o, lines) {
     <div class="mf"><button class="mbtn ghost" data-back>← Back to the invoice</button><span class="xpwhy" data-why></span><button class="mbtn go" data-send>Send to Xero</button></div>`);
   m.querySelector('.mbox').classList.add('wide', 'xpbox');
   let contacts = null, editing = null;   // editing: item id (or 'cust') whose link picker is open
-  const sent = x => isNum(x.price) && isNum(x.qty) && !(isPack(x.item_id) && !item(x.item_id)?.xero_code);
+  const sent = x => isNum(x.price) && isNum(x.qty);
   const draw = () => {
     const c = cust(o.customer_id);
     const ids = [...new Set(lines.filter(x => x.item_id && (isNum(x.price) || !isPack(x.item_id))).map(x => x.item_id))];
     const mustLink = ids.filter(id => !isPack(id) && !item(id)?.xero_code);
     // the invoice as Xero will show it
     const groups = new Map();
-    lines.filter(sent).forEach(x => { const it = item(x.item_id); if (!it?.xero_code) return;
-      const name = it.list === 'xero' ? it.name : xDesc(it), d = Number(x.discount) || 0, key = it.xero_code + '|' + name.toLowerCase() + '|' + d;
-      const g = groups.get(key) || { name, xitem: it.list === 'xero' ? it.name : (it.xero_name || it.xero_code), qty: 0, units: new Set(), gross: 0, d };
+    lines.filter(sent).forEach(x => { const it = item(x.item_id); if (!it?.xero_code && !isPack(x.item_id)) return;
+      const name = it.list === 'xero' ? it.name : xDesc(it), d = Number(x.discount) || 0, key = (it.xero_code || '') + '|' + name.toLowerCase() + '|' + d;
+      const g = groups.get(key) || { name, nolink: !it.xero_code, xitem: it.list === 'xero' ? it.name : (it.xero_name || it.xero_code), qty: 0, units: new Set(), gross: 0, d };
       g.gross += Math.round(Number(x.qty) * Number(x.price) * 100) / 100; g.qty += Number(x.qty); g.units.add(x.unit || 'kg'); groups.set(key, g); });
     const G = [...groups.values()].map(g => { const one = g.units.size === 1 && g.qty > 0, u = [...g.units][0], q3 = Math.round(g.qty * 1000) / 1000;
       return { ...g, one, u, q3, net: Math.round(g.gross * (1 - g.d / 100) * 100) / 100 }; });
-    const left = lines.filter(x => isPack(x.item_id) && isNum(x.price) && !item(x.item_id)?.xero_code);
     const row = id => { const it = item(id), linked = !!it?.xero_code, pk = isPack(id);
       return `<tr class="${!linked && !pk ? 'need' : ''}"><td><b>${esc(it?.name)}</b><div class="muted" style="font-size:12px">${pk ? (listOf(id) === 'beef' ? 'Beef packing' : 'Chicken packing') + ' · link optional' : 'Item · must be linked'}</div></td>
         <td>${editing === id ? `<div data-xl="${id}"></div>` : linked ? `${esc(it.xero_name || it.xero_code)} <button class="link sm" data-ed="${id}">change</button>` : `<button class="link sm ${pk ? '' : 'late-t'}" data-ed="${id}">${pk ? 'link (optional)' : 'choose the Xero item'}</button>${pk ? ' <span class="muted" style="font-size:12px">– left off if not linked</span>' : ''}`}</td>
@@ -1742,11 +1758,10 @@ function xeroPreview(o, lines) {
         <p class="muted" style="font-size:13px;margin:6px 0 0">Same Xero item <b>and</b> same description = one line on the invoice. A different description (or discount) makes its own line. Leave the description empty to use the Xero item name.</p></div>
       <div class="xps"><div class="sech">The invoice in Xero</div>
         <table class="xpt"><thead><tr><th>Line</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Disc.</th><th class="num">Total</th></tr></thead><tbody>
-        ${G.map(g => `<tr><td><b>${esc(g.name)}</b>${g.xitem && g.xitem !== g.name ? ` <span class="muted" style="font-size:12px">(Xero item: ${esc(g.xitem)})</span>` : ''}</td>
+        ${G.map(g => `<tr><td><b>${esc(g.name)}</b>${g.nolink ? ' <span class="muted" style="font-size:12px">(no Xero item)</span>' : g.xitem && g.xitem !== g.name ? ` <span class="muted" style="font-size:12px">(Xero item: ${esc(g.xitem)})</span>` : ''}</td>
           <td class="num">${g.one ? `${qf(g.q3)} ${g.u === 'kg' ? 'kg' : g.u === 'pack' ? 'packets' : 'units'}` : '1'}</td><td class="num">${g.one ? money(g.gross / g.q3) : money(g.gross)}</td>
           <td class="num">${g.d ? qf(g.d) + '%' : ''}</td><td class="num"><b>${money(g.net)}</b></td></tr>`).join('') || '<tr><td colspan="5" class="muted">Nothing linked yet</td></tr>'}
         </tbody></table>
-        ${left.length ? `<div class="muted" style="font-size:13px;margin-top:8px">Not sent (packing, not linked): ${esc(left.map(x => x.description).join(', '))}</div>` : ''}
         <div class="total">Total: ${money(G.reduce((a, g) => a + g.net, 0))} <span class="muted" style="font-size:14px;font-weight:700">+ VAT as set in Xero</span></div></div>`;
     // link pickers
     m.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => { editing = Number(b.dataset.ed); draw(); m.querySelector('[data-xl] input')?.focus(); });
