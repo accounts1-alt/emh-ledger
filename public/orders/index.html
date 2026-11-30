@@ -518,6 +518,8 @@
   .pri { display: inline-flex; flex-direction: column; margin-right: 8px; vertical-align: middle; } .pri button { border: 0; background: #eef1fa; color: #1d2a5b; font-size: 9px; line-height: 1; padding: 3px 6px; border-radius: 5px; margin: 1px 0; }
   .pri button:hover:not(:disabled) { background: #ff6b5b; color: #fff; } .pri button:disabled { opacity: .3; } .otab th:nth-child(1) { width: 110px; }
   .shnew { margin-top: 10px; border-style: dashed; font-size: 15px; padding: 8px 12px; background: #fff; }
+  .wpl { font-size: 13px; margin-left: 6px; } .wplater { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px 10px; background: #fff8ec; border-radius: 10px; margin: 2px 0 6px; font-size: 14px; font-weight: 700; color: #8a5a00; }
+  .wplater input { width: auto; padding: 5px 8px; font-size: 14px; } .wplater input[data-plq] { width: 70px; text-align: right; }
   .hide { display: none !important; }
 </style>
 </head>
@@ -1339,12 +1341,19 @@ async function openWeigh(o) {
       const rows = lines.map((l, ix) => [l, ix]).filter(([l]) => listOf(l.newItem) === list);
       if (!rows.length) return '';
       return `<div class="wpg"><div class="wpgr wpgh"><span>${LISTS[list]}</span><span>Ordered</span><span>Packets</span><span>Kg${list === 'chicken' ? ' <i>(optional)</i>' : ''}</span><span>Resale £ <i>(optional)</i></span></div>
-        ${rows.map(([l, ix]) => `<div class="wpgr"><span class="wn">${esc(item(l.newItem)?.name)}${l.added_by_ops ? ' <span class="tg tg-add">added</span>' : ''}</span><span class="wo">${l.added_by_ops ? '—' : qf(l.qty_ordered)}</span>
-          <input class="wpm nav ${pmCls(l)}" data-ix="${ix}" inputmode="numeric" value="${esc(l.pm)}"><input class="wpw nav" data-ix="${ix}" inputmode="decimal" value="${esc(l.w)}"><input class="wrv nav" data-ix="${ix}" inputmode="decimal" value="${esc(l.rv)}"></div>`).join('')}</div>`;
+        ${rows.map(([l, ix]) => `<div class="wpgr"><span class="wn">${esc(item(l.newItem)?.name)}${l.added_by_ops ? ' <span class="tg tg-add">added</span>' : ''}${l.id && !l.added_by_ops && !l.later ? ` <button class="lk wpl" data-pl="${ix}" title="Send the rest on a new order">send later</button>` : ''}</span><span class="wo">${l.added_by_ops ? '—' : qf(l.qty_ordered)}</span>
+          <input class="wpm nav ${pmCls(l)}" data-ix="${ix}" inputmode="numeric" value="${esc(l.pm)}"><input class="wpw nav" data-ix="${ix}" inputmode="decimal" value="${esc(l.w)}"><input class="wrv nav" data-ix="${ix}" inputmode="decimal" value="${esc(l.rv)}"></div>
+          ${l.later ? `<div class="wplater">→ New order on <input type="date" data-pld="${ix}" value="${esc(l.ld)}"> for <input data-plq="${ix}" inputmode="numeric" value="${esc(l.lq)}"> packets <button class="lk" data-plu="${ix}">undo</button></div>` : ''}`).join('')}</div>`;
     }).join('');
     pgs.querySelectorAll('.wpm').forEach(i => i.oninput = () => { const l = lines[i.dataset.ix]; l.pm = i.value.trim(); i.classList.remove('match', 'diff'); const c = pmCls(l); if (c) i.classList.add(c); totals(); });
     pgs.querySelectorAll('.wpw').forEach(i => i.oninput = () => { lines[i.dataset.ix].w = i.value.trim(); lines[i.dataset.ix].t = '0'; totals(); });
     pgs.querySelectorAll('.wrv').forEach(i => i.oninput = () => lines[i.dataset.ix].rv = i.value.trim());
+    // packing items can go on a new order too: all of them, or just what wasn't made today
+    pgs.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => { const l = lines[b.dataset.pl], ord = Number(l.qty_ordered) || 0, made = Number(l.pm) || 0;
+      l.later = true; l.ld = l.ld || isoDay(1); l.lq = qf(made > 0 && made < ord ? ord - made : ord); drawPacks(); totals(); });
+    pgs.querySelectorAll('[data-pld]').forEach(i => i.onchange = () => lines[i.dataset.pld].ld = i.value);
+    pgs.querySelectorAll('[data-plq]').forEach(i => i.oninput = () => lines[i.dataset.plq].lq = i.value.trim());
+    pgs.querySelectorAll('[data-plu]').forEach(b => b.onclick = () => { lines[b.dataset.plu].later = false; drawPacks(); totals(); });
     const ins = [...pgs.querySelectorAll('.nav')]; ins.forEach((i, k) => i.onkeydown = e => { if (e.key === 'Enter') { ins[k + 1] ? ins[k + 1].focus() : i.blur(); } });
   }
   function draw(focusIx) {
@@ -1429,6 +1438,8 @@ async function openWeigh(o) {
       if (isPk(l)) {
         const bad = [l.pm, l.w, l.rv].find(v => v !== '' && v != null && !isNum(v));
         if (bad !== undefined) throw new Error(`${n}: "${bad}" is not a number`);
+        if (l.later && !l.ld) throw new Error(`Choose the day for the new order (${n})`);
+        if (l.later && !(isNum(l.lq) && Number(l.lq) > 0)) throw new Error(`${n}: how many packets go on the new order?`);
         if (!final) continue;
         const sent = Number(l.pm) > 0 || isNum(l.w) && Number(l.w) > 0;
         l.notSent = !sent;                                     // left empty = not sent
@@ -1464,7 +1475,7 @@ async function openWeigh(o) {
       if (isPk(l)) {
         const gone = l.mode === 'deleted' || (final && l.notSent);
         return { id: l.id || '', item_id: l.newItem, qty_sent: gone ? '' : l.w, sent_unit: !gone && l.w !== '' ? 'kg' : '', trays: '0', removed: gone, packs_made: gone ? '' : (l.pm ?? ''),
-          later_date: '', later_qty: '', packing: [], resale_total: gone ? '' : (l.rv ?? '') };
+          later_date: l.later && l.id && l.mode !== 'deleted' ? l.ld : '', later_qty: l.later && l.id && l.mode !== 'deleted' ? l.lq : '', packing: [], resale_total: gone ? '' : (l.rv ?? '') };
       }
       const ok = !l.mode;
       const x = { id: l.id || '', item_id: l.newItem, qty_sent: ok ? l.w : '', sent_unit: ok && l.w !== '' ? 'kg' : '', trays: ok ? l.t : '0', removed: !ok, packs_made: ok ? (l.pm ?? '') : '',
@@ -1475,7 +1486,7 @@ async function openWeigh(o) {
     });
     await q(sb.rpc('ord_save', { p: { id: o.id, action: final ? 'fulfil' : 'sent', resale_on: resaleOn && hasPlain, lines: payload } }));
     if (hasChick || hasBeef) await q(sb.rpc('ord_set_dispatch_weights', { p_order: o.id, p_bird_kg: isNum(bkg) ? Number(bkg) : null, p_beef_kg: isNum(fkg) ? Number(fkg) : null }));
-    const moved = lines.filter(l => l.mode === 'later').length;
+    const moved = lines.filter(l => l.mode === 'later' || (l.later && l.id)).length;
     close(); toast((final ? `✓ ${cust(o.customer_id)?.name} done` : `Saved – ${cust(o.customer_id)?.name} is still to do`) + (moved ? ` · ${moved} item${moved > 1 ? 's' : ''} moved to a new order` : ''));
     refresh();
   });
