@@ -2124,7 +2124,7 @@ async function rLoad(a, b) {
     const packets = pk ? Number(l.packs_made) || 0 : l.sent_unit !== 'kg' ? Number(l.qty_sent ?? l.qty_net) || 0 : 0;
     facts.push({ o: o.id, cust: o.customer_id, date: o.delivery_date, item: l.item_id, type: rType(l.item_id), packets, kg, resale: rs[l.id] != null ? Number(rs[l.id]) : 0, amt: 0, line: l });
   }));
-  il.forEach(x => { const o = oById.get(x.order_id); if (!o || o.status !== 'invoiced' || x.price == null || x.price === '') return;   // unpriced (packing) lines are not charged
+  il.forEach(x => { const o = oById.get(x.order_id); if (!o || o.status !== 'invoiced' || x.price == null || x.price === '' || (isPack(x.item_id) && !Number(x.price))) return;   // unpriced (packing) lines are not charged
     facts.push({ o: o.id, cust: o.customer_id, date: o.delivery_date, item: x.item_id, type: rType(x.item_id), packets: 0, kg: 0, resale: 0, amt: lineAmt(x), inv: x }); });
   RDATA = { key, a, b, pa, orders, oById, facts };
   return RDATA;
@@ -2149,7 +2149,9 @@ async function reportsScreen() {
   const T = rAgg(F), TP = rAgg(P);
   const g1 = R.g1, g2 = R.g2 === g1 ? '' : R.g2, met = R.metric;
   const rows = rSort(rGroup(F, g1), g1, met);
-  rows.forEach(r => { r.subs = g2 ? rSort(rGroup(r.facts, g2), g2, met) : []; if (g2 === 'item') rItemOrder(r.subs); });
+  rows.forEach(r => { r.subs = g2 ? rSort(rGroup(r.facts, g2), g2, met) : []; if (g2 !== 'item') return; rItemOrder(r.subs);
+    r.subs.forEach(x => { const L = item(x.k)?.packs_for; if (!L) return; const g = r.subs.filter(y => y.type === L && !item(y.k)?.packs_for);
+      x.packets = g.reduce((a, y) => a + y.packets, 0); x.kg = g.reduce((a, y) => a + y.kg, 0); x.resale = g.reduce((a, y) => a + y.resale, 0); }); });
   if (rows.length <= 3) rows.forEach(r => R.open.add(g1 + ':' + r.k));
   const chip = (k, t, on, attr) => `<button class="chip ${on ? 'on' : ''}" ${attr}="${k}">${t}</button>`;
   const pickTxt = (L, nm) => !L.length ? 'All' : L.length === 1 ? esc(nm(L[0])) : L.length + ' chosen';
