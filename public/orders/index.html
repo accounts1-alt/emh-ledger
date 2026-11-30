@@ -524,6 +524,36 @@
   .pcard .pcl > div.pgh { color: #1d2a5b; font-weight: 800; background: #f3f5fb; margin: 4px -8px 0; padding: 5px 8px; border-radius: 8px; border-top: 0; } .pcard .pcl > div.pgh + div { border-top: 0; }
   .wpsum { background: #eef1fa; border-radius: 10px; padding: 8px 10px; font-weight: 800; color: #1d2a5b; border-bottom: 0; } .wpsum span:not(.wn) { text-align: right; }
   tr.pkd td { background: #f3f5fb; font-weight: 700; }
+  /* reporting */
+  .rtop { justify-content: space-between; align-items: flex-end; } .rtop .rrw, .rfil .rrw { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .rrw { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .btn.sm { padding: 8px 14px; font-size: 14px; } .btn.grow.sm { background: #ff6b5b; color: #fff; box-shadow: none; } .btn.grow.sm:hover { background: #f25a4a !important; }
+  .rview { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; } .rvx { border: 0; background: none; color: #9aa3bf; font-size: 12px; padding: 0 0 0 2px; cursor: pointer; } .rvx:hover { color: #e5484d; }
+  .rfil { padding: 14px 18px; display: grid; gap: 10px; margin-bottom: 14px; } .rfil .chip { padding: 6px 12px; font-size: 13px; }
+  .rl { font-size: 11px; font-weight: 900; color: #8a93ad; text-transform: uppercase; letter-spacing: .03em; margin: 0 2px 0 8px; } .rfil .rrw > .rl:first-child { margin-left: 0; }
+  .rkpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; } .rkpis.k5 { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 14px; }
+  .rkpi { background: #fff; border-radius: 16px; padding: 12px 16px; box-shadow: 0 1px 2px rgba(29,42,91,.06); } .rkpi i { font-style: normal; font-size: 11px; font-weight: 900; color: #8a93ad; text-transform: uppercase; }
+  .rkpi b { display: block; font-size: 24px; color: #1d2a5b; } .rkpi s { text-decoration: none; font-size: 12px; font-weight: 800; } .rkpi s.up { color: #14a073; } .rkpi s.dn { color: #e5484d; }
+  .rnote { margin: 8px 2px 14px; font-size: 13px; } .rhint { font-size: 12px; padding: 8px 16px 4px; }
+  .rgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 14px; align-items: start; } .rgrid.g2 { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .rchartc { padding: 16px 18px; } .rchartc .hbar { grid-template-columns: minmax(90px, 170px) minmax(0, 1fr) 90px; font-size: 14px; }
+  .rcols { display: flex; align-items: flex-end; gap: 6px; height: 220px; padding-top: 18px; border-bottom: 1px solid #e6e9f2; }
+  .rcol { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; position: relative; }
+  .rstack { display: flex; flex-direction: column-reverse; border-radius: 5px 5px 0 0; overflow: hidden; } .rstack span { display: block; min-height: 1px; }
+  .rcv { font-size: 10px; font-weight: 800; color: #4a5578; text-align: center; white-space: nowrap; overflow: hidden; } .rcl { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font-size: 10px; font-weight: 700; color: #8a93ad; white-space: nowrap; overflow: hidden; }
+  .rcols + .rleg, .rcols:last-child { margin-bottom: 4px; } .rcols { margin-bottom: 24px; }
+  .rleg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; font-weight: 700; color: #4a5578; } .rleg i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .rtable .otab.rt td, .rtable .otab.rt th { padding: 9px 12px; } .rlink { color: #1d2a5b; font-weight: 800; text-decoration: underline; cursor: pointer; }
+  .rtog { border: 0; background: none; color: #8a93ad; font-size: 13px; width: 20px; padding: 0; cursor: pointer; }
+  tr.rsub td { background: #f7f8fc; font-size: 14px; color: #4a5578; } tr.rsub td:first-child { padding-left: 38px !important; } tr.rsub .rlink { font-weight: 700; }
+  .rdrill { cursor: pointer; } .rdrill:hover { background: #fff1ee !important; } tr.rrow { cursor: pointer; } tr.rrow:hover td { background: #f3f5fb; }
+  .tg.rinv { background: #e3f6ee; color: #14a073; } .tg.rful { background: #fff3dc; color: #b7791f; }
+  .rpt { font-size: 28px; font-weight: 900; color: #1d2a5b; } .rline { width: 100%; height: 160px; display: block; margin-top: 8px; } .rlx { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: #8a93ad; margin: 4px 0 6px; }
+  .rbar { height: 8px; background: #eef1fa; border-radius: 4px; } .rbar span { display: block; height: 8px; background: #1d2a5b; border-radius: 4px; min-width: 2px; }
+  .pmlist { max-height: 50vh; overflow: auto; margin: 10px 0; display: grid; } .pmr { display: flex; gap: 10px; align-items: center; padding: 8px 6px; border-bottom: 1px solid #eef0f7; font-weight: 700; }
+  .pmb { border: 0; background: none; text-align: left; justify-content: space-between; cursor: pointer; font-size: 15px; color: #1d2a5b; border-bottom: 1px solid #eef0f7; } .pmb:hover { background: #f3f5fb; }
+  @media (max-width: 1000px) { .rkpis, .rkpis.k5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .rgrid, .rgrid.g2 { grid-template-columns: 1fr; } }
+  @media print { #print .pr-k { display: flex; gap: 18px; margin: 4px 0 14px; } #print .pr-k span { border: 1px solid #999; padding: 6px 10px; font-size: 10pt; } #print .pr-k b { display: block; font-size: 14pt; } #print h3 { margin: 16px 0 6px; } }
   .hide { display: none !important; }
 </style>
 </head>
@@ -2031,85 +2061,354 @@ async function ordersScreen() {
   document.querySelectorAll('.oside [data-un]').forEach(x => x.onclick = () => safe(async () => { await q(sb.rpc('ord_task_tick', { p_id: Number(x.dataset.un), p_done: false })); toast('Back on the list'); ordersScreen(); }));
 }
 
-/* ================= REPORTING ================= */
-const R = { range: 'month', from: '', to: '', cust: null, view: 'cust' };
-async function reportsScreen() {
-  if (R.view === 'resale' && role !== 'admin') R.view = 'cust';
-  let [a, b] = R.range === 'custom' ? [R.from, R.to] : rangeOf(R.range);
-  if (!a) { a = monthStart(0); b = addDays(monthStart(1), -1); }
-  let qy = sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').gte('delivery_date', a).lte('delivery_date', b).order('delivery_date');
-  if (R.cust) qy = qy.eq('customer_id', R.cust);
-  const orders = await q(qy);
-  orders.forEach(o => { o.lines = o.ord_lines.filter(l => !l.removed); delete o.ord_lines; });
-  const ids = orders.map(o => o.id), lids = orders.flatMap(o => o.lines.map(l => l.id));
-  const il = await moneyLines(orders);
-  const rs = role === 'admin' ? await resaleFor(lids) : {};
-  const oById = new Map(orders.map(o => [o.id, o]));
-  const inv = il.filter(x => oById.get(x.order_id)?.status === 'invoiced');
-  const total = inv.reduce((s, x) => s + lineAmt(x), 0);
-  const kgSent = orders.filter(o => o.status !== 'new').reduce((s, o) => s + o.lines.reduce((t, l) => t + (l.sent_unit === 'kg' ? Number(l.qty_net) || 0 : 0), 0), 0);
-  const birds = orders.reduce((s, o) => s + (Number(o.birds) || 0), 0);
-  const notInv = orders.filter(o => o.status !== 'invoiced').length;
-  const n0 = v => v ? Math.round(v).toLocaleString('en-GB') : '—', n1 = v => v ? (Math.round(v * 10) / 10).toLocaleString('en-GB') : '—';
-  const wkOf = d => { const w = new Date(d + 'T12:00:00'); w.setDate(w.getDate() - ((w.getDay() + 6) % 7)); return w.toLocaleDateString('en-CA'); };
-  // build rows + columns for the chosen report
-  const M = new Map(), get = k => { if (!M.has(k)) M.set(k, { k, orders: new Set(), kg: 0, packs: 0, amt: 0, birds: 0, bkg: 0, cpk: 0, fkg: 0, fpk: 0 }); return M.get(k); };
-  let cols, chartOf, title, sortBy = 'amt';
-  if (R.view === 'cust' || R.view === 'item') {
-    inv.forEach(x => { const o = oById.get(x.order_id), r = get(R.view === 'cust' ? cust(o.customer_id)?.name || '?' : x.description || item(x.item_id)?.name || '?');
-      r.orders.add(o.id); r.amt += lineAmt(x); if (x.unit === 'kg') r.kg += Number(x.qty) || 0; else r.packs += Number(x.qty) || 0; });
-    title = R.view === 'cust' ? 'Customer' : 'Item';
-    cols = [[title, r => `<b>${esc(r.k)}</b>`], ['Orders', r => r.orders.size, 'num'], ['Kg', r => n1(r.kg), 'num'], ['Packets / units', r => n0(r.packs), 'num'],
-      ...(R.view === 'item' ? [['Avg £/kg', r => r.kg && !r.packs ? money(r.amt / r.kg) : '—', 'num']] : []), ['Invoiced', r => money(r.amt), 'num b'], ['Share', r => total ? Math.round(r.amt / total * 100) + '%' : '', 'num muted']];
-    chartOf = r => r.amt;
-  } else if (R.view === 'resale') {
-    orders.forEach(o => o.lines.forEach(l => { if (rs[l.id] == null) return; const r = get(cust(o.customer_id)?.name || '?'); r.orders.add(o.id); r.amt += Number(rs[l.id]); r.kg += l.sent_unit === 'kg' ? Number(l.qty_net) || 0 : 0; }));
-    title = 'Customer';
-    cols = [['Customer', r => `<b>${esc(r.k)}</b>`], ['Orders', r => r.orders.size, 'num'], ['Kg', r => n1(r.kg), 'num'], ['Resale', r => money(r.amt), 'num b']];
-    chartOf = r => r.amt;
-  } else {   // chickens & packing, per week
-    orders.filter(o => o.status !== 'new').forEach(o => { const r = get(wkOf(o.delivery_date)); r.orders.add(o.id); r.birds += Number(o.birds) || 0;
-      o.lines.forEach(l => { const L = listOf(l.item_id), pk = Number(l.packs_made) || 0; if (L === 'chicken') { r.cpk += pk; r.bkg += Number(l.qty_net) || 0; } if (L === 'beef') { r.fpk += pk; r.fkg += Number(l.qty_net) || 0; } }); });
-    title = 'Week'; sortBy = 'k';
-    cols = [['Week of', r => `<b>${ukDate(r.k)}</b>`], ['Orders', r => r.orders.size, 'num'], ['Chickens', r => n0(r.birds), 'num b'], ['Chicken packing kg', r => n1(r.bkg), 'num'],
-      ['Chicken packs', r => n0(r.cpk), 'num'], ['Beef packing kg', r => n1(r.fkg), 'num'], ['Beef packs', r => n0(r.fpk), 'num']];
-    chartOf = r => r.birds;
+/* ================= REPORTING =================
+   Everything is worked out in the browser from "facts": one per order line sent (packets / units, kg, resale) and
+   one per invoice line of an invoiced order (£). Facts are filtered, grouped (group by + then by) and drawn. */
+const R = { range: 'l3m', from: '', to: '', cust: [], item: [], type: 'all', g1: 'cust', g2: 'item', metric: 'amt', page: null, open: new Set(), views: null };
+const RDIM = { cust: 'Customer', item: 'Item', type: 'Type', week: 'Week', month: 'Month', order: 'Order' };
+const RMET = { amt: '£ invoiced', kg: 'kg', packets: 'Packets' };
+const RTYPE = { plain: 'Plain', beef: 'Beef packing', chicken: 'Chicken packing' };
+const RCOL = ['#1d2a5b', '#ff6b5b', '#5b8def', '#14a073', '#f5b942', '#b9c0d4'];
+let RDATA = null;
+const rType = id => { const it = item(id); return it?.packs_for || (['beef', 'chicken'].includes(it?.list) ? it.list : 'plain'); };
+const rWeek = d => { const w = new Date(d + 'T12:00:00'); w.setDate(w.getDate() - ((w.getDay() + 6) % 7)); return w.toLocaleDateString('en-CA'); };
+const rRange = () => {
+  const y = new Date().getFullYear();
+  if (R.range === 'custom' && R.from && R.to) return [R.from, R.to];
+  if (R.range === 'month') return [monthStart(0), addDays(monthStart(1), -1)];
+  if (R.range === 'lmonth') return [monthStart(-1), addDays(monthStart(0), -1)];
+  if (R.range === 'year') return [y + '-01-01', y + '-12-31'];
+  if (R.range === 'lyear') return [(y - 1) + '-01-01', (y - 1) + '-12-31'];
+  return [monthStart(-2), addDays(monthStart(1), -1)];   // last 3 months
+};
+const n0 = v => v ? Math.round(v).toLocaleString('en-GB') : '—';
+const n1 = v => v ? (Math.round(v * 10) / 10).toLocaleString('en-GB') : '—';
+const m0 = v => v ? '£' + Math.round(v).toLocaleString('en-GB') : '—';
+const fmtMet = (k, v) => k === 'amt' ? m0(v) : k === 'kg' ? n1(v) : n0(v);
+const rKey = (d, f) => d === 'cust' ? f.cust : d === 'item' ? f.item : d === 'type' ? f.type : d === 'week' ? rWeek(f.date) : d === 'month' ? f.date.slice(0, 7) : f.o;
+const rName = (d, k) => d === 'cust' ? cust(k)?.name || '?' : d === 'item' ? item(k)?.name || '?' : d === 'type' ? RTYPE[k] : d === 'week' ? 'w/c ' + ukDate(k)
+  : d === 'month' ? new Date(k + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : '#' + k;
+const rTime = d => d === 'week' || d === 'month' || d === 'order';
+
+async function rLoad(a, b) {
+  const key = a + '|' + b;
+  if (RDATA?.key === key) return RDATA;
+  const len = Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5) + 1, pa = addDays(a, -len);
+  let orders = [];
+  for (let from = 0; ; from += 1000) {
+    const part = await q(sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').gte('delivery_date', pa).lte('delivery_date', b).order('delivery_date').order('id').range(from, from + 999));
+    orders = orders.concat(part); if (part.length < 1000) break;
   }
-  const rows = [...M.values()].sort((x, y) => sortBy === 'k' ? x.k.localeCompare(y.k) : y.amt - x.amt);
-  const top = sortBy === 'k' ? rows : rows.slice(0, 12), mx = Math.max(1, ...top.map(chartOf));
-  const fmtC = R.view === 'chick' ? v => n0(v) : v => money(v);
-  const chartHtml = sortBy === 'k'
-    ? `<div class="cbars" style="height:190px">${top.map(r => `<div class="cb on"><span class="cv">${chartOf(r) ? n0(chartOf(r)) : ''}</span><span class="cbar" style="height:${Math.max(chartOf(r) ? 5 : 2, chartOf(r) / mx * 100)}%"></span><span class="cl">${ukDate(r.k).replace(/^\w+ /, '')}</span></div>`).join('')}</div>`
-    : top.map(r => `<div class="hbar"><span class="hl">${esc(r.k)}</span><span class="ht"><span class="bar" style="width:${Math.max(1, chartOf(r) / mx * 100)}%"></span></span><span class="hv">${fmtC(chartOf(r))}</span></div>`).join('');
-  const foot = rows.length > 1 && R.view !== 'chick' ? `<tr class="tfoot"><td><b>Total</b></td>${cols.slice(1).map(([h, , c]) => `<td class="${c || ''}">${h === 'Orders' ? new Set(rows.flatMap(r => [...r.orders])).size : h === 'Kg' ? n1(rows.reduce((s, r) => s + r.kg, 0)) : h === 'Packets / units' ? n0(rows.reduce((s, r) => s + r.packs, 0)) : h === 'Invoiced' || h === 'Resale' ? money(rows.reduce((s, r) => s + r.amt, 0)) : ''}</td>`).join('')}</tr>`
-    : rows.length > 1 ? `<tr class="tfoot"><td><b>Total</b></td>${cols.slice(1).map(([h, , c]) => { const f = { Orders: r => r.orders.size, Chickens: r => r.birds, 'Chicken packing kg': r => r.bkg, 'Chicken packs': r => r.cpk, 'Beef packing kg': r => r.fkg, 'Beef packs': r => r.fpk }[h]; const v = rows.reduce((s, r) => s + f(r), 0); return `<td class="${c || ''}">${/kg/.test(h) ? n1(v) : n0(v)}</td>`; }).join('')}</tr>` : '';
-  const custs = customers.filter(c => !c.orphaned).sort((x, y) => x.name.localeCompare(y.name));
+  orders.forEach(o => { o.lines = o.ord_lines.filter(l => !l.removed); delete o.ord_lines; });
+  const sent = orders.filter(o => o.status !== 'new');
+  const [il, rs] = await Promise.all([moneyLines(sent), resaleFor(sent.flatMap(o => o.lines.map(l => l.id)))]);
+  const oById = new Map(orders.map(o => [o.id, o])), facts = [];
+  sent.forEach(o => o.lines.forEach(l => {
+    const pk = isPack(l.item_id), kg = l.sent_unit === 'kg' ? Number(l.qty_net) || 0 : 0;
+    const packets = pk ? Number(l.packs_made) || 0 : l.sent_unit !== 'kg' ? Number(l.qty_sent ?? l.qty_net) || 0 : 0;
+    facts.push({ o: o.id, cust: o.customer_id, date: o.delivery_date, item: l.item_id, type: rType(l.item_id), packets, kg, resale: rs[l.id] != null ? Number(rs[l.id]) : 0, amt: 0, line: l });
+  }));
+  il.forEach(x => { const o = oById.get(x.order_id); if (!o || o.status !== 'invoiced') return;
+    facts.push({ o: o.id, cust: o.customer_id, date: o.delivery_date, item: x.item_id, type: rType(x.item_id), packets: 0, kg: 0, resale: 0, amt: lineAmt(x), inv: x }); });
+  RDATA = { key, a, b, pa, orders, oById, facts };
+  return RDATA;
+}
+const rAgg = list => { const r = { orders: new Set(), packets: 0, kg: 0, amt: 0, resale: 0, ikg: 0, iamt: 0 };
+  list.forEach(f => { r.orders.add(f.o); r.packets += f.packets; r.kg += f.kg; r.amt += f.amt; r.resale += f.resale;
+    if (f.inv && f.inv.unit === 'kg') { r.ikg += Number(f.inv.qty) || 0; r.iamt += f.amt; } });
+  return r; };
+const rGroup = (facts, d) => { const M = new Map(); facts.forEach(f => { const k = rKey(d, f); if (!M.has(k)) M.set(k, []); M.get(k).push(f); });
+  return [...M.entries()].map(([k, fs]) => ({ k, name: rName(d, k), type: fs[0].type, facts: fs, ...rAgg(fs) })); };
+const rSort = (rows, d, met) => rTime(d) ? rows.sort((x, y) => String(x.k).localeCompare(String(y.k), undefined, { numeric: true })) : rows.sort((x, y) => y[met] - x[met] || y.amt - x.amt || y.packets - x.packets || x.name.localeCompare(y.name));
+const rVs = (now, before) => !before || Math.round(Math.abs(now - before) / before * 100) === 0 ? '' : `<s class="${now >= before ? 'up' : 'dn'}">${now >= before ? '▲' : '▼'} ${Math.round(Math.abs(now - before) / before * 100)}% vs before</s>`;
+
+async function reportsScreen() {
+  const [a, b] = rRange();
+  $('#view').innerHTML = '<div class="card"><div class="empty">Loading the figures…</div></div>';
+  const D = await rLoad(a, b);
+  if (R.views == null) R.views = await q(sb.from('ord_report_views').select('*').order('name')).catch(() => []);
+  if (R.page) return R.page.k === 'cust' ? rCustPage(D) : rItemPage(D);
+  const pass = f => (!R.cust.length || R.cust.includes(f.cust)) && (!R.item.length || R.item.includes(f.item)) && (R.type === 'all' || f.type === R.type);
+  const F = D.facts.filter(f => f.date >= a && pass(f)), P = D.facts.filter(f => f.date < a && pass(f));
+  const T = rAgg(F), TP = rAgg(P);
+  const g1 = R.g1, g2 = R.g2 === g1 ? '' : R.g2, met = R.metric;
+  const rows = rSort(rGroup(F, g1), g1, met);
+  rows.forEach(r => r.subs = g2 ? rSort(rGroup(r.facts, g2), g2, met) : []);
+  if (rows.length <= 3) rows.forEach(r => R.open.add(g1 + ':' + r.k));
   const chip = (k, t, on, attr) => `<button class="chip ${on ? 'on' : ''}" ${attr}="${k}">${t}</button>`;
-  const views = [['cust', 'Sales by customer'], ['item', 'Sales by item'], ['chick', 'Chickens & packing']].concat(role === 'admin' ? [['resale', 'Resale']] : []);
+  const pickTxt = (L, nm) => !L.length ? 'All' : L.length === 1 ? esc(nm(L[0])) : L.length + ' chosen';
+  const cols = [['Orders', r => r.orders.size], ['Packets / units', r => n0(r.packets)], ['Kg sent', r => n1(r.kg)], ['£ invoiced', r => `<b>${m0(r.amt)}</b>`], ['£/kg', r => r.ikg ? money(r.iamt / r.ikg) : '—']].concat(T.resale ? [['Resale £', r => m0(r.resale)]] : []);
+  const nameCell = (d, r, sub) => (d === 'cust' || d === 'item') ? `<a class="rlink" data-pg="${d}:${r.k}">${esc(r.name)}</a>` : d === 'order' ? `<a class="rlink" data-ord="${r.k}">${esc(r.name)}</a> <span class="muted">${esc(cust(D.oById.get(r.k)?.customer_id)?.name || '')}</span>` : esc(r.name);
+  const rowHtml = (d, r, path, sub) => `<tr class="${sub ? 'rsub' : ''}"><td>${!sub && g2 ? `<button class="rtog" data-tog="${esc(path)}">${R.open.has(path) ? '▾' : '▸'}</button>` : ''}${nameCell(d, r, sub)}</td>
+    ${cols.map(([, f]) => `<td class="num rdrill" data-dr="${esc(path)}">${f(r)}</td>`).join('')}</tr>`;
+  const DR = new Map();
+  const body = rows.map(r => { const p = g1 + ':' + r.k; DR.set(p, r.facts);
+    return rowHtml(g1, r, p, false) + (R.open.has(p) ? r.subs.map(s => { const sp = p + '|' + g2 + ':' + s.k; DR.set(sp, s.facts); return rowHtml(g2, s, sp, true); }).join('') : ''); }).join('');
+  const tot = `<tr class="tfoot"><td><b>Total</b></td>${cols.map(([, f]) => `<td class="num">${f(T)}</td>`).join('')}</tr>`;
+  const views = (R.views || []).map(v => `<span class="chip rview" data-vw="${v.id}">★ ${esc(v.name)}<button class="rvx" data-vx="${v.id}" title="Delete">✕</button></span>`).join('');
+  const typeOk = R.type !== 'all';
   $('#view').innerHTML = `
-    <div class="fbar">${[['week', 'This week'], ['lweek', 'Last week'], ['month', 'This month'], ['lmonth', 'Last month'], ['custom', '📅 Pick dates']].map(([k, t]) => chip(k, t, R.range === k, 'data-r')).join('')}
-      ${R.range === 'custom' ? `<input type="date" id="r-a" class="fsel" value="${esc(a)}"> to <input type="date" id="r-b" class="fsel" value="${esc(b)}">` : ''}
-      <select id="r-cust" class="fsel">${['<option value="">All customers</option>', ...custs.map(c => `<option value="${c.id}" ${R.cust == c.id ? 'selected' : ''}>${esc(c.name)}</option>`)].join('')}</select>
-      <button class="btn grow" id="r-dl">⬇ Download</button></div>
-    <div class="muted" style="margin:-6px 0 12px">${ukDate(a)} – ${ukDate(b)} · by delivery date${notInv ? ` · ${notInv} order${notInv === 1 ? '' : 's'} not invoiced yet (not in the £)` : ''}</div>
-    <div class="kpis"><div class="kpi"><b>${money(total)}</b><span>Invoiced</span></div><div class="kpi"><b>${orders.length}</b><span>Orders</span></div>
-      <div class="kpi"><b>${birds.toLocaleString('en-GB')}</b><span>Chickens</span></div><div class="kpi"><b>${Math.round(kgSent).toLocaleString('en-GB')} kg</b><span>Sent</span></div></div>
-    <div class="fbar">${views.map(([k, t]) => chip(k, t, R.view === k, 'data-v')).join('')}</div>
-    ${rows.length ? `<div class="card rchart"><div class="sech">${R.view === 'chick' ? 'Chickens per week' : R.view === 'resale' ? 'Resale' : 'Top ' + Math.min(12, rows.length) + ' by £'}</div>${chartHtml}</div>
-      <div class="card rtable"><div class="otw"><table class="otab rt"><thead><tr>${cols.map(([h, , c]) => `<th class="${(c || '').replace(' b', '').replace(' muted', '')}">${h}</th>`).join('')}</tr></thead>
-        <tbody>${rows.map(r => `<tr>${cols.map(([, f, c]) => `<td class="${c || ''}">${f(r)}</td>`).join('')}</tr>`).join('')}${foot}</tbody></table></div></div>`
-      : `<div class="card"><div class="empty">Nothing ${R.view === 'resale' ? 'with resale' : R.view === 'chick' ? 'packed' : 'invoiced'} in these dates</div></div>`}`;
+    <div class="fbar rtop"><div class="rrw">${chip('explore', 'Explore', true, 'data-tab')}${chip('cust', 'Customers', false, 'data-tab')}${chip('item', 'Items', false, 'data-tab')}${views}</div>
+      <div class="rrw"><button class="btn ghost sm" id="r-save">Save view</button><button class="btn ghost sm" data-exp="csv">CSV</button><button class="btn ghost sm" data-exp="pdf">PDF</button><button class="btn grow sm" data-exp="xlsx">Excel ↓</button></div></div>
+    <div class="card rfil">
+      <div class="rrw"><span class="rl">Dates</span>${[['month', 'This month'], ['lmonth', 'Last month'], ['l3m', 'Last 3 months'], ['year', 'This year'], ['lyear', 'Last year'], ['custom', '📅 Pick']].map(([k, t]) => chip(k, t, R.range === k, 'data-r')).join('')}
+        ${R.range === 'custom' ? `<input type="date" id="r-a" class="fsel" value="${esc(a)}"> to <input type="date" id="r-b" class="fsel" value="${esc(b)}">` : ''}</div>
+      <div class="rrw"><span class="rl">Customer</span><button class="chip ${R.cust.length ? 'on' : ''}" id="r-cust">${pickTxt(R.cust, k => cust(k)?.name)} ▾</button>
+        <span class="rl">Item</span><button class="chip ${R.item.length ? 'on' : ''}" id="r-item">${pickTxt(R.item, k => item(k)?.name)} ▾</button>
+        <span class="rl">Type</span>${chip('all', 'All', !typeOk, 'data-ty')}${Object.entries(RTYPE).map(([k, t]) => chip(k, t, R.type === k, 'data-ty')).join('')}
+        ${R.cust.length || R.item.length || typeOk ? '<button class="link sm" id="r-clear">clear filters</button>' : ''}</div>
+      <div class="rrw"><span class="rl">Group by</span>${Object.entries(RDIM).map(([k, t]) => chip(k, t, g1 === k, 'data-g1')).join('')}
+        <span class="rl">Then by</span>${Object.entries(RDIM).filter(([k]) => k !== g1).map(([k, t]) => chip(k, t, g2 === k, 'data-g2')).join('')}${chip('', 'none', !g2, 'data-g2')}
+        <span class="rl">Chart</span>${Object.entries(RMET).map(([k, t]) => chip(k, t, met === k, 'data-m')).join('')}</div></div>
+    <div class="rkpis">
+      <div class="rkpi"><i>Orders</i><b>${T.orders.size}</b>${rVs(T.orders.size, TP.orders.size)}</div>
+      <div class="rkpi"><i>Customers</i><b>${new Set(F.map(f => f.cust)).size}</b></div>
+      <div class="rkpi"><i>Packets / units</i><b>${n0(T.packets)}</b>${rVs(T.packets, TP.packets)}</div>
+      <div class="rkpi"><i>Kg sent</i><b>${n0(T.kg)}</b>${rVs(T.kg, TP.kg)}</div>
+      <div class="rkpi"><i>£ invoiced</i><b>${m0(T.amt)}</b>${rVs(T.amt, TP.amt)}</div>
+      <div class="rkpi"><i>Resale £</i><b>${m0(T.resale)}</b>${rVs(T.resale, TP.resale)}</div></div>
+    <div class="muted rnote">${ukDate(a)} – ${ukDate(b)} · by delivery date · “vs before” = the same length of time just before${D.orders.some(o => o.delivery_date >= a && o.status === 'fulfilled') ? ` · ${D.orders.filter(o => o.delivery_date >= a && o.status === 'fulfilled').length} sent but not invoiced yet (not in the £)` : ''}</div>
+    ${rows.length ? `<div class="rgrid"><div class="card rchartc"><div class="sech">${RMET[met]} by ${RDIM[g1].toLowerCase()}${g2 && (rTime(g1) || rTime(g2)) ? ' · top 5 ' + RDIM[rTime(g1) ? g2 : g1].toLowerCase() + 's' : ''}</div>${rChart(F, g1, g2, met)}</div>
+      <div class="card rtable"><div class="otw"><table class="otab rt"><thead><tr><th>${RDIM[g1]}${g2 ? ' / ' + RDIM[g2].toLowerCase() : ''}</th>${cols.map(([h]) => `<th class="num">${h}</th>`).join('')}</tr></thead>
+        <tbody>${body}${rows.length > 1 ? tot : ''}</tbody></table></div><div class="muted rhint">Click a name to open it · click a number to see the orders behind it</div></div></div>`
+      : '<div class="card"><div class="empty">Nothing sent in these dates</div></div>'}`;
+  // ----- wiring -----
+  document.querySelectorAll('[data-tab]').forEach(x => x.onclick = () => { if (x.dataset.tab === 'explore') return; rPickPage(x.dataset.tab, D); });
   document.querySelectorAll('[data-r]').forEach(x => x.onclick = () => { R.range = x.dataset.r; if (R.range === 'custom' && !R.from) { R.from = a; R.to = b; } reportsScreen(); });
-  document.querySelectorAll('[data-v]').forEach(x => x.onclick = () => { R.view = x.dataset.v; reportsScreen(); });
-  $('#r-cust').onchange = e => { R.cust = e.target.value ? Number(e.target.value) : null; reportsScreen(); };
   if ($('#r-a')) { $('#r-a').onchange = e => { R.from = e.target.value; reportsScreen(); }; $('#r-b').onchange = e => { R.to = e.target.value; reportsScreen(); }; }
-  $('#r-dl').onclick = () => {
-    const strip = h => String(h).replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-    const cell = v => /[",\n]/.test(String(v ?? '')) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? '');
-    const csv = [cols.map(([h]) => cell(h)).join(','), ...rows.map(r => cols.map(([, f]) => cell(strip(f(r)))).join(','))];
-    const el = document.createElement('a'); el.href = URL.createObjectURL(new Blob([csv.join('\n')], { type: 'text/csv' }));
-    el.download = `em-h-${views.find(v => v[0] === R.view)[1].toLowerCase().replace(/[^a-z]+/g, '-')}-${a}-to-${b}.csv`; el.click();
-  };
+  document.querySelectorAll('[data-ty]').forEach(x => x.onclick = () => { R.type = x.dataset.ty; reportsScreen(); });
+  document.querySelectorAll('[data-g1]').forEach(x => x.onclick = () => { R.g1 = x.dataset.g1; if (R.g2 === R.g1) R.g2 = ''; R.open.clear(); reportsScreen(); });
+  document.querySelectorAll('[data-g2]').forEach(x => x.onclick = () => { R.g2 = x.dataset.g2; R.open.clear(); reportsScreen(); });
+  document.querySelectorAll('[data-m]').forEach(x => x.onclick = () => { R.metric = x.dataset.m; reportsScreen(); });
+  $('#r-cust').onclick = () => rPickMany('Customers', customers.filter(c => !c.orphaned && D.facts.some(f => f.cust === c.id)), R.cust, ids => { R.cust = ids; reportsScreen(); });
+  $('#r-item').onclick = () => rPickMany('Items', items.filter(i => D.facts.some(f => f.item === i.id)), R.item, ids => { R.item = ids; reportsScreen(); });
+  if ($('#r-clear')) $('#r-clear').onclick = () => { R.cust = []; R.item = []; R.type = 'all'; reportsScreen(); };
+  document.querySelectorAll('[data-tog]').forEach(x => x.onclick = () => { const p = x.dataset.tog; R.open.has(p) ? R.open.delete(p) : R.open.add(p); reportsScreen(); });
+  document.querySelectorAll('[data-pg]').forEach(x => x.onclick = () => { const [k, id] = x.dataset.pg.split(':'); R.page = { k, id: Number(id) }; reportsScreen(); });
+  document.querySelectorAll('[data-ord]').forEach(x => x.onclick = () => rOrder(D, Number(x.dataset.ord)));
+  document.querySelectorAll('[data-dr]').forEach(x => x.onclick = () => { const fs = DR.get(x.dataset.dr); if (fs) rOrders(D, fs, x.closest('tr').querySelector('td').innerText.replace(/^[▾▸]\s*/, '').trim()); });
+  document.querySelectorAll('[data-vw]').forEach(x => x.onclick = e => { if (e.target.closest('[data-vx]')) return; const v = R.views.find(y => y.id == x.dataset.vw); if (!v) return;
+    Object.assign(R, { range: 'l3m', from: '', to: '', cust: [], item: [], type: 'all', g1: 'cust', g2: 'item', metric: 'amt' }, v.spec); R.open.clear(); reportsScreen(); });
+  document.querySelectorAll('[data-vx]').forEach(x => x.onclick = () => safe(async () => { const v = R.views.find(y => y.id == x.dataset.vx);
+    if (!confirm(`Delete the saved view “${v.name}”?`)) return; await q(sb.from('ord_report_views').delete().eq('id', v.id)); R.views = null; reportsScreen(); }));
+  $('#r-save').onclick = () => { const { m, close } = modal(`<div class="mh"><h2>Save this view</h2><button class="mx">✕</button></div>
+      <label>Name</label><input id="rv-n" placeholder="e.g. NLCS weekly" maxlength="60"><p class="muted" style="font-size:13px">Keeps the dates, filters, grouping and chart. “This month” etc. move with the calendar.</p>
+      <div class="mf"><button class="mbtn ghost" data-c>Cancel</button><button class="mbtn go" data-ok>Save</button></div>`);
+    m.querySelector('.mx').onclick = close; m.querySelector('[data-c]').onclick = close; setTimeout(() => m.querySelector('#rv-n').focus(), 30);
+    m.querySelector('[data-ok]').onclick = () => safe(async () => { const name = m.querySelector('#rv-n').value.trim(); if (!name) throw new Error('Give it a name');
+      const spec = { range: R.range, from: R.from, to: R.to, cust: R.cust, item: R.item, type: R.type, g1: R.g1, g2: R.g2, metric: R.metric };
+      await q(sb.from('ord_report_views').insert({ name, spec })); close(); R.views = null; toast('View saved'); reportsScreen(); }); };
+  // exports
+  const title = `${RDIM[g1]}${g2 ? ' / ' + RDIM[g2].toLowerCase() : ''}`;
+  const flat = () => { const out = []; rows.forEach(r => { out.push([r.name, '', r]); r.subs.forEach(s => out.push([r.name, s.name, s])); }); return out; };
+  const numRow = r => [r.orders.size, Math.round(r.packets * 1000) / 1000, Math.round(r.kg * 1000) / 1000, Math.round(r.amt * 100) / 100, r.ikg ? Math.round(r.iamt / r.ikg * 100) / 100 : '', Math.round(r.resale * 100) / 100];
+  const H = [RDIM[g1], ...(g2 ? [RDIM[g2]] : []), 'Orders', 'Packets / units', 'Kg sent', '£ invoiced', '£/kg', 'Resale £'];
+  const sumRows = () => [H, ...flat().map(([n1_, n2, r]) => [n1_, ...(g2 ? [n2] : []), ...numRow(r)]), ['Total', ...(g2 ? [''] : []), ...numRow(T)]];
+  const fname = `em-h-report-${a}-to-${b}`;
+  document.querySelectorAll('[data-exp]').forEach(x => x.onclick = () => safe(async () => {
+    const k = x.dataset.exp, desc = rFilterText(a, b);
+    if (k === 'csv') return rCsv(sumRows(), fname + '.csv');
+    if (k === 'xlsx') return rXlsx([['Summary', [[`Em H report · ${desc}`], [], ...sumRows()]], ['Lines', rLinesSheet(D, F)], ['Orders', rOrdersSheet(D, F)]], fname + '.xlsx');
+    rPrint(`Em H report – by ${title.toLowerCase()}`, desc, [['Orders', T.orders.size], ['Packets / units', n0(T.packets)], ['Kg sent', n1(T.kg)], ['£ invoiced', money(T.amt)], ...(T.resale ? [['Resale £', money(T.resale)]] : [])],
+      `<table><thead><tr><th>${title}</th>${cols.map(([h]) => `<th class="r">${h}</th>`).join('')}</tr></thead><tbody>${flat().map(([, n2, r]) => `<tr><td${n2 ? ' class="pk"' : ''}>${esc(n2 || r.name)}</td>${cols.map(([, f]) => `<td class="r">${f(r)}</td>`).join('')}</tr>`).join('')}
+        <tr><td><b>Total</b></td>${cols.map(([, f]) => `<td class="r"><b>${f(T)}</b></td>`).join('')}</tr></tbody></table>`);
+  }));
+}
+const rFilterText = (a, b) => [`${ukDate(a)} – ${ukDate(b)}`, R.cust.length ? 'Customers: ' + R.cust.map(k => cust(k)?.name).join(', ') : '', R.item.length ? 'Items: ' + R.item.map(k => item(k)?.name).join(', ') : '', R.type !== 'all' ? RTYPE[R.type] : ''].filter(Boolean).join(' · ');
+
+/* chart: over time = stacked columns (top 5 of the other grouping), otherwise = horizontal bars */
+function rChart(F, g1, g2, met) {
+  const timeD = rTime(g1) && g1 !== 'order' ? g1 : g2 && rTime(g2) && g2 !== 'order' ? g2 : null;
+  if (timeD) {
+    const other = timeD === g1 ? (g2 && !rTime(g2) ? g2 : null) : g1;
+    const per = rSort(rGroup(F, timeD), timeD, met);
+    const top = other ? rSort(rGroup(F, other), other, met).filter(r => r[met] > 0).slice(0, 5) : [];
+    const topK = new Set(top.map(r => r.k)), mx = Math.max(1e-9, ...per.map(p => p[met]));
+    const cols = per.map(p => { const parts = other ? [...top.map(t => p.facts.filter(f => rKey(other, f) === t.k)), p.facts.filter(f => !topK.has(rKey(other, f)))] : [p.facts];
+      return `<div class="rcol" title="${esc(p.name)}: ${fmtMet(met, p[met])}"><span class="rcv">${fmtMet(met, p[met])}</span><div class="rstack" style="height:${Math.max(p[met] ? 2 : 0, p[met] / mx * 100)}%">${parts.map((fs, i) => { const v = rAgg(fs)[met];
+        return v ? `<span style="flex:${v};background:${RCOL[other ? (i < top.length ? i : 5) : 0]}"></span>` : ''; }).join('')}</div><span class="rcl">${esc(timeD === 'week' ? ukDate(p.k).replace(/^\w+ /, '') : p.name.replace(/ \d{4}$/, ''))}</span></div>`; }).join('');
+    const legend = other && top.length ? `<div class="rleg">${top.map((t, i) => `<span><i style="background:${RCOL[i]}"></i>${esc(t.name)}</span>`).join('')}<span><i style="background:${RCOL[5]}"></i>others</span></div>` : '';
+    return `<div class="rcols">${cols}</div>${legend}`;
+  }
+  const rows = rSort(rGroup(F, g1), g1, met).filter(r => r[met] > 0).slice(0, 12), mx = Math.max(1e-9, ...rows.map(r => r[met]));
+  return rows.length ? rows.map(r => `<div class="hbar"><span class="hl">${esc(r.name)}</span><span class="ht"><span class="bar" style="width:${Math.max(1, r[met] / mx * 100)}%"></span></span><span class="hv">${fmtMet(met, r[met])}</span></div>`).join('')
+    : `<div class="empty">No ${RMET[met]} in these figures</div>`;
+}
+
+/* pick several customers / items */
+function rPickMany(title, list, sel, done) {
+  const chosen = new Set(sel);
+  const { m, close } = modal(`<div class="mh"><h2>${title}</h2><button class="mx">✕</button></div>
+    <input class="fsearch" id="pm-s" placeholder="🔍 Type to find"><div class="pmlist"></div>
+    <div class="mf"><button class="mbtn ghost" data-none>All (no filter)</button><button class="mbtn go" data-ok>Show</button></div>`);
+  const L = [...list].sort((x, y) => x.name.localeCompare(y.name));
+  const draw = () => { const s = m.querySelector('#pm-s').value.trim().toLowerCase();
+    m.querySelector('.pmlist').innerHTML = L.filter(x => !s || x.name.toLowerCase().includes(s)).map(x => `<label class="pmr"><input type="checkbox" data-pm="${x.id}" ${chosen.has(x.id) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('') || '<div class="muted">Nothing found</div>';
+    m.querySelectorAll('[data-pm]').forEach(c => c.onchange = () => { const id = Number(c.dataset.pm); c.checked ? chosen.add(id) : chosen.delete(id); }); };
+  m.querySelector('#pm-s').oninput = draw; draw(); setTimeout(() => m.querySelector('#pm-s').focus(), 30);
+  m.querySelector('.mx').onclick = close;
+  m.querySelector('[data-none]').onclick = () => { close(); done([]); };
+  m.querySelector('[data-ok]').onclick = () => { close(); done([...chosen]); };
+}
+function rPickPage(k, D) {
+  const [a] = rRange(), F = D.facts.filter(f => f.date >= a);
+  const rows = rSort(rGroup(F, k), k, 'amt');
+  const { m, close } = modal(`<div class="mh"><h2>${k === 'cust' ? 'Customers' : 'Items'}</h2><button class="mx">✕</button></div>
+    <input class="fsearch" id="pp-s" placeholder="🔍 Type to find"><div class="pmlist" style="max-height:60vh"></div>`);
+  const draw = () => { const s = m.querySelector('#pp-s').value.trim().toLowerCase();
+    m.querySelector('.pmlist').innerHTML = rows.filter(r => !s || r.name.toLowerCase().includes(s)).map(r => `<button class="pmr pmb" data-pp="${r.k}"><span>${esc(r.name)}</span><span class="muted">${r.amt ? m0(r.amt) : r.packets ? n0(r.packets) + ' packets' : n1(r.kg) + ' kg'}</span></button>`).join('') || '<div class="muted">Nothing in these dates</div>';
+    m.querySelectorAll('[data-pp]').forEach(b => b.onclick = () => { close(); R.page = { k, id: Number(b.dataset.pp) }; reportsScreen(); }); };
+  m.querySelector('#pp-s').oninput = draw; draw(); setTimeout(() => m.querySelector('#pp-s').focus(), 30);
+  m.querySelector('.mx').onclick = close;
+}
+
+/* the orders behind a number */
+function rOrders(D, facts, label) {
+  const ids = [...new Set(facts.map(f => f.o))].sort((x, y) => (D.oById.get(y).delivery_date || '').localeCompare(D.oById.get(x).delivery_date || '') || y - x);
+  const { m, close } = modal(`<div class="mh"><h2>${esc(label)}</h2><button class="mx">✕</button></div><p class="muted" style="margin:-4px 0 10px">${ids.length} order${ids.length === 1 ? '' : 's'}</p>
+    ${rOrderTable(D, ids, facts)}`);
+  m.querySelector('.mbox').classList.add('wide');
+  m.querySelector('.mx').onclick = close;
+  m.querySelectorAll('[data-ro]').forEach(r => r.onclick = () => rOrder(D, Number(r.dataset.ro)));
+}
+function rOrderTable(D, ids, facts) {
+  return `<div class="otw"><table class="otab rt"><thead><tr><th>Order</th><th>Delivered</th><th>Customer</th><th>Items</th><th class="num">Packets / units</th><th class="num">Kg</th><th class="num">£</th><th>Invoice</th></tr></thead><tbody>
+    ${ids.map(id => { const o = D.oById.get(id), fs = facts.filter(f => f.o === id), r = rAgg(fs), its = fs.filter(f => !f.inv);
+      const plain = its.filter(f => f.type === 'plain').map(f => item(f.item)?.name), pk = ['beef', 'chicken'].map(L => [L, its.filter(f => f.type === L).length]).filter(([, n]) => n);
+      return `<tr class="rrow" data-ro="${id}"><td><b>#${id}</b></td><td>${ukDate(o.delivery_date)}</td><td>${esc(cust(o.customer_id)?.name)}</td><td>${esc([...plain.slice(0, 2), ...pk.map(([L, n]) => `${n} ${L} packing`)].join(' + ') + (plain.length > 2 ? ` +${plain.length - 2}` : ''))}</td>
+        <td class="num">${n0(r.packets)}</td><td class="num">${n1(r.kg)}</td><td class="num">${r.amt ? money(r.amt) : '—'}</td>
+        <td>${o.status === 'invoiced' ? `<span class="tg rinv">${esc(o.invoice_number || 'invoiced')}</span>` : '<span class="tg rful">to invoice</span>'}</td></tr>`; }).join('')}</tbody></table></div>`;
+}
+/* one order: every line sent and its invoice */
+function rOrder(D, id) {
+  const o = D.oById.get(id); if (!o) return;
+  const fs = D.facts.filter(f => f.o === id), sent = fs.filter(f => !f.inv), inv = fs.filter(f => f.inv), r = rAgg(fs);
+  const { m, close } = modal(`<div class="mh"><div><h2>${esc(cust(o.customer_id)?.name)}</h2><div class="muted">Order #${id} · delivered ${ukDate(o.delivery_date)}${o.status === 'invoiced' ? ` · invoice ${esc(o.invoice_number || '')}` : ' · not invoiced yet'}</div></div><button class="mx">✕</button></div>
+    <div class="sech">Sent</div><div class="otw"><table class="otab rt"><thead><tr><th>Item</th><th>Type</th><th class="num">Ordered</th><th class="num">Packets / units</th><th class="num">Kg</th><th class="num">Resale £</th></tr></thead><tbody>
+      ${sent.map(f => `<tr><td>${esc(item(f.item)?.name)}</td><td class="muted">${RTYPE[f.type]}</td><td class="num">${f.line.qty_ordered != null ? qf(f.line.qty_ordered) + ' ' + U(f.line.unit) : '—'}</td><td class="num">${f.packets ? qf(f.packets) : '—'}</td><td class="num">${f.kg ? qf(f.kg) : '—'}</td><td class="num">${f.resale ? money(f.resale) : '—'}</td></tr>`).join('')}
+      <tr class="tfoot"><td><b>Total</b></td><td></td><td></td><td class="num">${n0(r.packets)}</td><td class="num">${n1(r.kg)}</td><td class="num">${r.resale ? money(r.resale) : ''}</td></tr></tbody></table></div>
+    ${inv.length ? `<div class="sech" style="margin-top:14px">Invoice</div><div class="otw"><table class="otab rt"><thead><tr><th>Line</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Disc.</th><th class="num">Total</th></tr></thead><tbody>
+      ${inv.map(f => `<tr><td>${esc(f.inv.description || item(f.item)?.name)}</td><td class="num">${qf(f.inv.qty)} ${f.inv.unit === 'kg' ? 'kg' : f.inv.unit === 'pack' ? 'packets' : 'units'}</td><td class="num">${money(f.inv.price)}</td><td class="num">${Number(f.inv.discount) ? qf(f.inv.discount) + '%' : ''}</td><td class="num">${money(f.amt)}</td></tr>`).join('')}
+      <tr class="tfoot"><td><b>Total</b></td><td></td><td></td><td></td><td class="num"><b>${money(r.amt)}</b></td></tr></tbody></table></div>` : ''}
+    <div class="mf"><button class="mbtn ghost" data-print="${id}">Print / PDF</button><button class="mbtn go" data-c>Close</button></div>`);
+  m.querySelector('.mbox').classList.add('wide');
+  m.querySelector('.mx').onclick = close; m.querySelector('[data-c]').onclick = close;
+}
+
+/* weekly line chart: this period vs the period before (shifted to line up) */
+function rLine(D, facts, met, fmt) {
+  const weeks = []; for (let w = rWeek(D.a); w <= D.b; w = addDays(w, 7)) weeks.push(w);
+  const shift = Math.round((new Date(D.a + 'T12:00:00') - new Date(D.pa + 'T12:00:00')) / 864e5);
+  const now = weeks.map(w => rAgg(facts.filter(f => f.date >= D.a && rWeek(f.date) === w))[met]);
+  const bef = weeks.map(w => rAgg(facts.filter(f => f.date < D.a && rWeek(addDays(f.date, shift)) === w))[met]);
+  const mx = Math.max(1e-9, ...now, ...bef), W = 600, Hh = 150, x = i => weeks.length < 2 ? W / 2 : i / (weeks.length - 1) * W, y = v => Hh - 8 - v / mx * (Hh - 20);
+  const pts = A => A.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+  return `<svg class="rline" viewBox="0 0 ${W} ${Hh}" preserveAspectRatio="none"><polyline fill="none" stroke="#ff6b5b" stroke-width="2" stroke-dasharray="6 5" points="${pts(bef)}" vector-effect="non-scaling-stroke"/>
+    <polyline fill="none" stroke="#1d2a5b" stroke-width="3" points="${pts(now)}" vector-effect="non-scaling-stroke"/></svg>
+    <div class="rlx"><span>w/c ${ukDate(weeks[0]).replace(/^\w+ /, '')}</span><span>peak ${fmt(Math.max(...now))}</span><span>w/c ${ukDate(weeks[weeks.length - 1]).replace(/^\w+ /, '')}</span></div>
+    <div class="rleg"><span><i style="background:#1d2a5b"></i>these dates</span><span><i style="background:#ff6b5b"></i>the time before</span></div>`;
+}
+function rHead(D, title, crumb) {
+  const [a, b] = [D.a, D.b];
+  return `<div class="fbar rtop"><div><button class="link" id="r-back">← ${crumb}</button><div class="rpt">${esc(title)}</div></div>
+    <div class="rrw">${[['month', 'This month'], ['lmonth', 'Last month'], ['l3m', 'Last 3 months'], ['year', 'This year'], ['lyear', 'Last year']].map(([k, t]) => `<button class="chip ${R.range === k ? 'on' : ''}" data-r="${k}">${t}</button>`).join('')}
+      <button class="btn ghost sm" data-exp="pdf">PDF</button><button class="btn grow sm" data-exp="xlsx">Excel ↓</button></div></div>
+    <div class="muted rnote">${ukDate(a)} – ${ukDate(b)} · compared with the same length of time just before</div>`;
+}
+function rWirePage() {
+  $('#r-back').onclick = () => { R.page = null; reportsScreen(); };
+  document.querySelectorAll('[data-r]').forEach(x => x.onclick = () => { R.range = x.dataset.r; reportsScreen(); });
+}
+function rCustPage(D) {
+  const id = R.page.id, c = cust(id), all = D.facts.filter(f => f.cust === id), F = all.filter(f => f.date >= D.a), P = all.filter(f => f.date < D.a);
+  const T = rAgg(F), TP = rAgg(P), nInv = A => [...A.orders].filter(o => D.oById.get(o).status === 'invoiced').length;
+  const avg = nInv(T) ? T.amt / nInv(T) : 0, avgP = nInv(TP) ? TP.amt / nInv(TP) : 0;
+  const its = rGroup(F, 'item').sort((x, y) => y.amt - x.amt || y.packets - x.packets || y.kg - x.kg).slice(0, 10), mxA = Math.max(1e-9, ...its.map(r => r.amt)), mxP = Math.max(1e-9, ...its.map(r => r.packets || r.kg));
+  const oIds = [...new Set(D.orders.filter(o => o.customer_id === id && o.delivery_date >= D.a && o.status !== 'new').map(o => o.id))].sort((x, y) => D.oById.get(y).delivery_date.localeCompare(D.oById.get(x).delivery_date) || y - x);
+  const pend = D.orders.filter(o => o.customer_id === id && o.delivery_date >= D.a && o.status === 'new').length;
+  R.page.f = R.page.f || 'all';
+  const shown = oIds.filter(o => R.page.f === 'all' || (R.page.f === 'inv') === (D.oById.get(o).status === 'invoiced'));
+  $('#view').innerHTML = rHead(D, c?.name || '?', 'Explore') + `
+    <div class="rkpis k5"><div class="rkpi"><i>Orders</i><b>${oIds.length}</b>${rVs(T.orders.size, TP.orders.size)}</div><div class="rkpi"><i>Packets / units</i><b>${n0(T.packets)}</b>${rVs(T.packets, TP.packets)}</div>
+      <div class="rkpi"><i>Kg sent</i><b>${n0(T.kg)}</b>${rVs(T.kg, TP.kg)}</div><div class="rkpi"><i>£ invoiced</i><b>${m0(T.amt)}</b>${rVs(T.amt, TP.amt)}</div><div class="rkpi"><i>Avg invoice</i><b>${m0(avg)}</b>${rVs(avg, avgP)}</div></div>
+    <div class="rgrid g2"><div class="card"><div class="sech">${T.amt ? '£ invoiced' : 'Kg sent'} per week</div>${rLine(D, all, T.amt ? 'amt' : 'kg', T.amt ? m0 : n1)}</div>
+      <div class="card"><div class="sech">Top items</div><table class="otab rt"><tbody>${its.map(r => `<tr><td><a class="rlink" data-pg="item:${r.k}">${esc(r.name)}</a>${r.type !== 'plain' && !item(r.k)?.packs_for ? ` <span class="muted">(${RTYPE[r.type].toLowerCase()})</span>` : ''}</td>
+        <td style="width:38%"><div class="rbar"><span style="width:${r.amt ? r.amt / mxA * 100 : (r.packets || r.kg) / mxP * 100}%;${r.amt ? '' : 'background:#9aa3bf'}"></span></div></td><td class="num">${r.amt ? m0(r.amt) : r.packets ? n0(r.packets) + ' pk' : n1(r.kg) + ' kg'}</td></tr>`).join('') || '<tr><td class="muted">Nothing sent in these dates</td></tr>'}</tbody></table></div></div>
+    <div class="card" style="margin-top:14px"><div class="fbar" style="justify-content:space-between;margin:0 0 6px"><div class="sech" style="margin:0">All orders${pend ? ` <span class="muted">· ${pend} more not sent yet</span>` : ''}</div>
+      <div class="rrw">${[['all', 'All'], ['inv', 'Invoiced'], ['not', 'Not invoiced']].map(([k, t]) => `<button class="chip ${R.page.f === k ? 'on' : ''}" data-of="${k}">${t}</button>`).join('')}</div></div>
+      ${shown.length ? rOrderTable(D, shown, F) : '<div class="empty">No orders</div>'}<div class="muted rhint">Click an order to see every line and its invoice</div></div>`;
+  rWirePage();
+  document.querySelectorAll('[data-of]').forEach(x => x.onclick = () => { R.page.f = x.dataset.of; rCustPage(D); });
+  document.querySelectorAll('[data-ro]').forEach(r => r.onclick = () => rOrder(D, Number(r.dataset.ro)));
+  document.querySelectorAll('[data-pg]').forEach(x => x.onclick = () => { R.page = { k: 'item', id: Number(x.dataset.pg.split(':')[1]) }; reportsScreen(); });
+  const fname = `em-h-${(c?.name || 'customer').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${D.a}-to-${D.b}`;
+  document.querySelectorAll('[data-exp]').forEach(x => x.onclick = () => safe(async () => {
+    const itRows = [['Item', 'Type', 'Orders', 'Packets / units', 'Kg sent', '£ invoiced'], ...rGroup(F, 'item').sort((p, q2) => q2.amt - p.amt).map(r => [r.name, RTYPE[r.type], r.orders.size, r.packets, Math.round(r.kg * 1000) / 1000, Math.round(r.amt * 100) / 100])];
+    if (x.dataset.exp === 'xlsx') return rXlsx([['Summary', [[c?.name], [`${ukDate(D.a)} – ${ukDate(D.b)}`], [], ['Orders', oIds.length], ['Packets / units', T.packets], ['Kg sent', Math.round(T.kg * 1000) / 1000], ['£ invoiced', Math.round(T.amt * 100) / 100], [], ...itRows]],
+      ['Orders', rOrdersSheet(D, F)], ['Lines', rLinesSheet(D, F)]], fname + '.xlsx');
+    rPrint(c?.name || '', `${ukDate(D.a)} – ${ukDate(D.b)}`, [['Orders', oIds.length], ['Packets / units', n0(T.packets)], ['Kg sent', n1(T.kg)], ['£ invoiced', money(T.amt)]],
+      `<h3>Items</h3><table><thead><tr>${itRows[0].map((h, i) => `<th${i > 1 ? ' class="r"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${itRows.slice(1).map(r => `<tr>${r.map((v, i) => `<td${i > 1 ? ' class="r"' : ''}>${i === 5 ? money(v) : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+       <h3>Orders</h3><table><thead><tr><th>Order</th><th>Delivered</th><th class="r">Packets / units</th><th class="r">Kg</th><th class="r">£</th><th>Invoice</th></tr></thead><tbody>${oIds.map(o => { const od = D.oById.get(o), r = rAgg(F.filter(f => f.o === o));
+         return `<tr><td>#${o}</td><td>${ukDate(od.delivery_date)}</td><td class="r">${n0(r.packets)}</td><td class="r">${n1(r.kg)}</td><td class="r">${r.amt ? money(r.amt) : '—'}</td><td>${esc(od.invoice_number || (od.status === 'invoiced' ? 'invoiced' : 'to invoice'))}</td></tr>`; }).join('')}</tbody></table>`);
+  }));
+}
+function rItemPage(D) {
+  const id = R.page.id, it = item(id), all = D.facts.filter(f => f.item === id), F = all.filter(f => f.date >= D.a), P = all.filter(f => f.date < D.a);
+  const T = rAgg(F), TP = rAgg(P), met = T.amt ? 'amt' : T.packets ? 'packets' : 'kg', fmt = met === 'amt' ? m0 : met === 'kg' ? n1 : n0;
+  const cs = rSort(rGroup(F, 'cust'), 'cust', met);
+  const price = new Map(); F.filter(f => f.inv && f.inv.price != null).sort((x, y) => x.date.localeCompare(y.date)).forEach(f => { const p = price.get(f.cust) || { min: Infinity, max: -Infinity, last: 0, unit: f.inv.unit };
+    const v = Number(f.inv.price); p.min = Math.min(p.min, v); p.max = Math.max(p.max, v); p.last = v; p.unit = f.inv.unit; price.set(f.cust, p); });
+  const U2 = u => u === 'kg' ? '/kg' : u === 'pack' ? '/packet' : '/unit';
+  const oIds = [...new Set(F.map(f => f.o))].sort((x, y) => D.oById.get(y).delivery_date.localeCompare(D.oById.get(x).delivery_date) || y - x);
+  $('#view').innerHTML = rHead(D, it?.name || '?', 'Explore') + `
+    <div class="rkpis k5"><div class="rkpi"><i>Orders</i><b>${oIds.length}</b>${rVs(T.orders.size, TP.orders.size)}</div><div class="rkpi"><i>Customers</i><b>${cs.length}</b></div>
+      <div class="rkpi"><i>Packets / units</i><b>${n0(T.packets)}</b>${rVs(T.packets, TP.packets)}</div><div class="rkpi"><i>Kg sent</i><b>${n0(T.kg)}</b>${rVs(T.kg, TP.kg)}</div>
+      <div class="rkpi"><i>£ invoiced</i><b>${m0(T.amt)}</b>${rVs(T.amt, TP.amt)}</div></div>
+    <div class="rgrid g2"><div class="card"><div class="sech">${RMET[met]} per week</div>${rLine(D, all, met, fmt)}</div>
+      <div class="card"><div class="sech">Who buys it</div><table class="otab rt"><thead><tr><th>Customer</th><th class="num">Orders</th><th class="num">${met === 'amt' ? '£' : RMET[met]}</th><th class="num">Price charged</th></tr></thead><tbody>
+        ${cs.map(r => { const p = price.get(r.k); return `<tr><td><a class="rlink" data-pg="cust:${r.k}">${esc(r.name)}</a></td><td class="num">${r.orders.size}</td><td class="num">${fmt(r[met])}</td>
+          <td class="num">${p ? (p.min === p.max ? money(p.last) : `${money(p.min)}–${money(p.max)} <span class="muted">(last ${money(p.last)})</span>`) + U2(p.unit) : '—'}</td></tr>`; }).join('') || '<tr><td class="muted">Nothing in these dates</td></tr>'}</tbody></table></div></div>
+    <div class="card" style="margin-top:14px"><div class="sech">Orders</div>${oIds.length ? rOrderTable(D, oIds, F) : '<div class="empty">No orders</div>'}</div>`;
+  rWirePage();
+  document.querySelectorAll('[data-ro]').forEach(r => r.onclick = () => rOrder(D, Number(r.dataset.ro)));
+  document.querySelectorAll('[data-pg]').forEach(x => x.onclick = () => { R.page = { k: 'cust', id: Number(x.dataset.pg.split(':')[1]) }; reportsScreen(); });
+  const fname = `em-h-${(it?.name || 'item').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${D.a}-to-${D.b}`;
+  document.querySelectorAll('[data-exp]').forEach(x => x.onclick = () => safe(async () => {
+    const cRows = [['Customer', 'Orders', 'Packets / units', 'Kg sent', '£ invoiced', 'Lowest price', 'Highest price', 'Last price'], ...cs.map(r => { const p = price.get(r.k); return [r.name, r.orders.size, r.packets, Math.round(r.kg * 1000) / 1000, Math.round(r.amt * 100) / 100, p ? p.min : '', p ? p.max : '', p ? p.last : '']; })];
+    if (x.dataset.exp === 'xlsx') return rXlsx([['Customers', [[it?.name], [`${ukDate(D.a)} – ${ukDate(D.b)}`], [], ...cRows]], ['Orders', rOrdersSheet(D, F)], ['Lines', rLinesSheet(D, F)]], fname + '.xlsx');
+    rPrint(it?.name || '', `${ukDate(D.a)} – ${ukDate(D.b)}`, [['Orders', oIds.length], ['Packets / units', n0(T.packets)], ['Kg sent', n1(T.kg)], ['£ invoiced', money(T.amt)]],
+      `<table><thead><tr>${cRows[0].map((h, i) => `<th${i ? ' class="r"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${cRows.slice(1).map(r => `<tr>${r.map((v, i) => `<td${i ? ' class="r"' : ''}>${i >= 4 && v !== '' ? money(v) : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+  }));
+}
+
+/* ---- export helpers ---- */
+function rLinesSheet(D, F) {
+  return [['Delivered', 'Order', 'Customer', 'Status', 'Invoice no.', 'Kind', 'Item', 'Type', 'Packets / units', 'Kg sent', 'Resale £', 'Invoice qty', 'Invoice unit', 'Price', 'Discount %', '£ invoiced'],
+    ...F.slice().sort((x, y) => x.date.localeCompare(y.date) || x.o - y.o || (x.inv ? 1 : 0) - (y.inv ? 1 : 0)).map(f => { const o = D.oById.get(f.o);
+      return [f.date, f.o, cust(f.cust)?.name || '', o.status, o.invoice_number || '', f.inv ? 'invoice line' : 'sent', f.inv ? (f.inv.description || item(f.item)?.name || '') : item(f.item)?.name || '', RTYPE[f.type],
+        f.inv ? '' : f.packets, f.inv ? '' : Math.round(f.kg * 1000) / 1000, f.inv ? '' : (f.resale || ''), f.inv ? Number(f.inv.qty) : '', f.inv ? f.inv.unit : '', f.inv ? Number(f.inv.price) : '', f.inv ? Number(f.inv.discount) || '' : '', f.inv ? f.amt : '']; })];
+}
+function rOrdersSheet(D, F) {
+  const ids = [...new Set(F.map(f => f.o))].sort((x, y) => D.oById.get(x).delivery_date.localeCompare(D.oById.get(y).delivery_date) || x - y);
+  return [['Delivered', 'Order', 'Customer', 'Status', 'Invoice no.', 'Packets / units', 'Kg sent', 'Resale £', '£ invoiced'],
+    ...ids.map(id => { const o = D.oById.get(id), r = rAgg(F.filter(f => f.o === id)); return [o.delivery_date, id, cust(o.customer_id)?.name || '', o.status, o.invoice_number || '', r.packets, Math.round(r.kg * 1000) / 1000, Math.round(r.resale * 100) / 100, Math.round(r.amt * 100) / 100]; })];
+}
+function rCsv(rows, name) {
+  const cell = v => /[",\n]/.test(String(v ?? '')) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? '');
+  const el = document.createElement('a'); el.href = URL.createObjectURL(new Blob(['﻿' + rows.map(r => r.map(cell).join(',')).join('\n')], { type: 'text/csv' })); el.download = name; el.click();
+}
+let XLSX_P = null;
+async function rXlsx(sheets, name) {
+  if (!window.XLSX) { XLSX_P = XLSX_P || new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = ok; s.onerror = () => { XLSX_P = null; no(new Error('Could not load the Excel maker – check the internet and try again')); }; document.head.appendChild(s); }); await XLSX_P; }
+  const wb = XLSX.utils.book_new();
+  sheets.forEach(([n, rows]) => { const ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = (rows.find(r => r.length > 3) || rows[0] || []).map((_, i) => ({ wch: Math.min(40, Math.max(8, ...rows.map(r => String(r[i] ?? '').length + 1))) })); XLSX.utils.book_append_sheet(wb, ws, n); });
+  XLSX.writeFile(wb, name);
+}
+function rPrint(title, sub, kpis, tableHtml) {
+  $('#print').innerHTML = `<h1>${esc(title)}</h1><div class="pr-sub">${esc(sub)}</div>
+    <div class="pr-k">${kpis.map(([k, v]) => `<span><b>${esc(v)}</b>${esc(k)}</span>`).join('')}</div>${tableHtml}
+    <div class="pr-foot">Em H Butchers · printed ${new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>`;
+  const t = document.title; document.title = title.replace(/[^\w \-–]+/g, ''); window.print(); document.title = t;
 }
 
 /* ================= SETTINGS shell ================= */
