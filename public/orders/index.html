@@ -1196,10 +1196,12 @@ function labelReader(m, lines, plan, onFill) {
     if (!result) {
       box.innerHTML = `<div class="lbh"><b>${photos.length} photo${photos.length === 1 ? '' : 's'}</b> <span class="muted">add every subtotal sheet, then read them</span></div>
         <div class="lbp">${photos.map((p, i) => `<span class="lbt"><img src="data:image/jpeg;base64,${p}" alt=""><button data-rmph="${i}" aria-label="Remove photo">✕</button></span>`).join('')}
-        <label class="lbadd">+ photo<input type="file" accept="image/*" multiple hidden data-ph2></label></div>
+        <label class="lbadd">📷 + photo<input type="file" accept="image/*" capture="environment" hidden data-ph2></label>
+        <label class="lbadd lbgal">+ from gallery<input type="file" accept="image/*" multiple hidden data-ph3></label></div>
         <div class="lbf"><button class="mbtn ghost" data-lbcan>Cancel</button><button class="mbtn go" data-lbgo>Read labels</button></div>`;
       box.querySelectorAll('[data-rmph]').forEach(b => b.onclick = () => { photos.splice(+b.dataset.rmph, 1); draw(); });
-      box.querySelector('[data-ph2]').onchange = e => addFiles(e.target.files);
+      box.querySelector('[data-ph2]').onchange = takeAndRead;
+      box.querySelector('[data-ph3]').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
       box.querySelector('[data-lbcan]').onclick = () => { photos = []; draw(); };
       box.querySelector('[data-lbgo]').onclick = read;
       return;
@@ -1272,7 +1274,9 @@ function labelReader(m, lines, plan, onFill) {
       draw();
     } finally { if (go.isConnected) { go.disabled = false; go.textContent = 'Read labels'; } }
   });
-  input.onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+  // a photo straight from the camera is read at once; more sheets can be added after
+  const takeAndRead = e => { const f = e.target.files; addFiles(f).then(() => { if (photos.length) read(); }); e.target.value = ''; };
+  input.onchange = takeAndRead;
 }
 async function openWeigh(o) {
   const lines = o.lines.filter(l => !(l.removed && l.moved_to));
@@ -1307,7 +1311,7 @@ async function openWeigh(o) {
     ${hasChick || hasBeef ? `<div class="wtw"><div class="wpkt" data-pkt></div>
 </div>` : ''}
     <div class="wtop"><span style="flex:1"></span>
-      <label class="phb">📷 Photo labels<input type="file" accept="image/*" multiple hidden data-ph></label></div>
+      <label class="phb">📷 Photo labels<input type="file" accept="image/*" capture="environment" hidden data-ph></label></div>
     <div class="lbx hide" data-lbx></div>
     <div class="wl"></div>
     <div class="wpgs"></div>
