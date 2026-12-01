@@ -582,6 +582,7 @@
   .bell b { position: absolute; top: -4px; right: -4px; background: #ff6b5b; color: #fff; font-size: 11px; border-radius: 10px; min-width: 18px; height: 18px; line-height: 18px; padding: 0 4px; }
   .nlist { display: grid; max-height: 60vh; overflow: auto; } .nrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; border-bottom: 1px solid #eef0f7; background: none; padding: 10px 6px; text-align: left; cursor: pointer; color: #1d2a5b; font-size: 15px; }
   .nrow:hover { background: #f3f5fb; } .nrow small { display: block; color: #8a93ad; font-weight: 600; font-size: 12px; } .nrow:not(.new) b { font-weight: 600; color: #4a5578; }
+  .mbtn.rdy { background: #fff3dc; color: #7a5a00; margin-right: auto; } .rdyok { margin-right: auto; align-self: center; font-weight: 800; color: #14a073; font-size: 14px; } .tg.tg-rdy { background: #fff3dc; color: #7a5a00; }
   .hide { display: none !important; }
 </style>
 </head>
@@ -1155,7 +1156,7 @@ async function procScreen() {
     const live = o.lines.filter(l => !l.removed), w = live.filter(l => l.qty_sent != null).length;
     if (isDoneO(o)) return `<button class="pcard done" data-o="${o.id}"><div class="pchd"><span class="pname">✓ ${esc(cust(o.customer_id)?.name)}</span><span class="pnum">#${o.id}</span></div><div class="pci">Done${o.fulfilled_by ? ' by ' + esc(uname(o.fulfilled_by)) : ''}</div></button>`;
     return `<button class="pcard ${o.prep_date < today ? 'late' : ''}" data-o="${o.id}"><div class="pchd"><span class="pname">${esc(cust(o.customer_id)?.name)}</span><span class="pnum">#${o.id}</span></div>
-      <div class="pflags">${!o.seen_at ? '<span class="tg tg-new">new</span>' : ''}${o.prep_date < today ? `<span class="tg tg-late">late · ${ukDate(o.prep_date)}</span>` : ''}${o.birds ? `<span class="pbird">🐔 ${qf(o.birds)} chickens</span>` : ''}${w ? `<span class="pcw">${w}/${live.length} weighed</span>` : ''}</div>
+      <div class="pflags">${!o.seen_at ? '<span class="tg tg-new">new</span>' : ''}${o.prep_date < today ? `<span class="tg tg-late">late · ${ukDate(o.prep_date)}</span>` : ''}${o.birds ? `<span class="pbird">🐔 ${qf(o.birds)} chickens</span>` : ''}${w ? `<span class="pcw">${w}/${live.length} weighed</span>` : ''}${o.ready_at ? '<span class="tg tg-rdy">📣 ready for delivery</span>' : ''}</div>
       <div class="pcl">${(() => { const row = l => `<div class="${l.qty_sent != null || l.packs_made != null ? 'ok' : ''}"><span>${l.qty_sent != null || l.packs_made != null ? '✓ ' : ''}${esc(item(l.item_id)?.name)}</span><b>${qf(l.qty_ordered)} ${U(l.unit)}</b></div>`;
         return live.filter(l => !isPack(l.item_id)).map(row).join('') + ['beef', 'chicken'].map(L => { const g = live.filter(l => listOf(l.item_id) === L); if (!g.length) return '';
           const ks = L === 'chicken' ? kindSplit(g, l => l.qty_ordered, () => 0) : [];
@@ -1480,7 +1481,7 @@ async function openWeigh(o) {
     <div class="wpgs"></div>
     <div class="bcbox hide" data-wbc></div>
     <div class="addrow"><div class="ac"></div></div>
-    <div class="mf"><button class="mbtn ghost" data-c>Cancel</button><button class="mbtn ghost" data-sv>Save</button><button class="mbtn go" data-d>Done</button></div>`);
+    <div class="mf">${o.ready_at ? '<span class="rdyok">📣 Office told it’s ready</span>' : '<button class="mbtn rdy" data-rdy title="Tell the office this order can go out – you can still finish weighing after">📣 Ready for delivery</button>'}<button class="mbtn ghost" data-c>Cancel</button><button class="mbtn ghost" data-sv>Save</button><button class="mbtn go" data-d>Done</button></div>`);
   m.querySelector('.mbox').classList.add('wide');
   const wl = m.querySelector('.wl');
   // items with a packing list: once any packing kg is filled in, Sent kg = all packing kg added up
@@ -1657,9 +1658,12 @@ async function openWeigh(o) {
     await q(sb.rpc('ord_save', { p: { id: o.id, action: final ? 'fulfil' : 'sent', resale_on: resaleOn && hasPlain, lines: payload } }));
     if (hasChick || hasBeef) await q(sb.rpc('ord_set_dispatch_weights', { p_order: o.id, p_bird_kg: isNum(bkg) ? Number(bkg) : null, p_beef_kg: isNum(fkg) ? Number(fkg) : null }));
     const moved = lines.filter(l => l.mode === 'later' || (l.later && l.id)).length;
-    close(); toast((final ? `✓ ${cust(o.customer_id)?.name} done – the office has been told it’s ready` : `Saved – ${cust(o.customer_id)?.name} is still to do`) + (moved ? ` · ${moved} item${moved > 1 ? 's' : ''} moved to a new order` : ''));
+    close(); toast((final ? `✓ ${cust(o.customer_id)?.name} done${o.ready_at ? '' : ' – the office has been told it’s ready'}` : `Saved – ${cust(o.customer_id)?.name} is still to do`) + (moved ? ` · ${moved} item${moved > 1 ? 's' : ''} moved to a new order` : ''));
     refresh();
   });
+  if (m.querySelector('[data-rdy]')) m.querySelector('[data-rdy]').onclick = () => safe(async () => {
+    await q(sb.rpc('ord_mark_ready', { p_order: o.id })); o.ready_at = new Date().toISOString();
+    const b = m.querySelector('[data-rdy]'); b.outerHTML = '<span class="rdyok">📣 Office told it’s ready</span>'; toast('The office has been told it’s ready for delivery'); refresh(); });
   m.querySelector('[data-sv]').onclick = () => submit(false);
   m.querySelector('[data-d]').onclick = () => submit(true);
 }
@@ -2165,7 +2169,7 @@ async function ordersScreen() {
   const arrows = o => { const G = toProc.filter(x => pkey(x) === pkey(o)), i = G.indexOf(o);
     return G.length > 1 ? `<span class="pri"><button data-mv="${o.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''} title="Do earlier">▲</button><button data-mv="${o.id}" data-dir="1" ${i === G.length - 1 ? 'disabled' : ''} title="Do later">▼</button></span>` : ''; };
   const row = o => `<tr class="click ${o.status === 'new' && o.prep_date < today ? 'late' : ''}" data-o="${o.id}">
-      <td class="muted">${o.status === 'new' && !H.search && adm ? arrows(o) : ''}#${o.id}</td><td><b>${esc(cust(o.customer_id)?.name)}</b></td>
+      <td class="muted">${o.status === 'new' && !H.search && adm ? arrows(o) : ''}#${o.id}</td><td><b>${esc(cust(o.customer_id)?.name)}</b>${o.status === 'new' && o.ready_at ? ' <span class="tg tg-rdy">📣 ready</span>' : ''}</td>
       <td class="${o.status === 'new' && o.prep_date < today ? 'late-t' : ''}">${o.prep_date === today ? 'Today' : ukDate(o.prep_date)}</td><td>${ukDate(o.delivery_date)}</td>
       <td class="oitems">${items(o) || '—'}</td><td class="num">${o.birds ? qf(o.birds) : ''}</td>
       <td class="num">${tot[o.id] ? money(tot[o.id]) : ''}</td><td class="muted">${o.invoice_number ? esc(o.invoice_number) : esc(uname(o.created_by))}</td></tr>`;
