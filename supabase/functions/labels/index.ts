@@ -1,6 +1,8 @@
 // Reads photos of subtotal label sheets with Gemini for the Em H Orders app.
-//  POST /labels { images: [base64 jpeg...], expect: ["Minced Beef", "Chicken – Necks", ...] }
-//  -> { labels: [{ photo, name, match, kind, crossed_out, packets, kg, total }] }
+//  POST /labels { images: [base64 jpeg...], expect: [{ name, item_id, how }...] (what is on the order), extra: [{ name, item_id }...] (items that could be added) }
+//  -> { labels: [{ photo, name, match, add_item_id, why, kind, crossed_out, packets, kg, total }] }
+// Two steps: 1) read every label off the photos (printed or handwritten); 2) work out which item each label is –
+// first from what was learnt before (ord_label_memory, saved when people confirm), then by thinking it through (text only, more thinking).
 // Only admin / processing logins. The Gemini key lives in ord_secrets (no read access for any login).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -19,21 +21,37 @@ const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { sta
 class Fail extends Error {}
 
 const PROMPT = (expect: string[]) => `You are reading photos of butcher's label sheets. Each photo shows several printed labels stuck on a sheet; photos may be rotated or sideways.
-There are two kinds of label:
+Kinds of label:
 - "subtotal": shows an item name, the word "Transactions" with a number under it (= number of packets), and a box with "Weight" (kg) and "TOTAL" (£).
 - "pack": a single-packet label with a barcode and a box with "£ / kg", "kg" and a price.
-A label crossed out with pen (a big X or scribble over it) is "crossed_out": true.
+- "handwritten": a label or note written by hand that gives an item and its figures (e.g. "Necks 12 pk 9.6kg"), used when a printed subtotal is missing. Read handwriting carefully.
+A label crossed out with pen (a big X or scribble over it) is "crossed_out": true. A printed label corrected by hand (a number crossed out and rewritten): use the handwritten number.
 Return EVERY label you can see, one entry per label, in reading order per photo:
 - photo: index of the photo, starting at 0
-- name: the item name exactly as printed (e.g. "Minced Beef", "Top Rib Cubed"); ignore handwriting such as dates or "Samples"
-- kind: "subtotal" or "pack" (or "other" if it is neither)
+- name: the item name exactly as written on the label (e.g. "Minced Beef", "Top Rib Cubed"); ignore handwriting that is only a date or "Samples"
+- kind: "subtotal", "pack", "handwritten" (or "other" if it is none of these)
 - crossed_out: true/false
 - packets: the Transactions number (subtotal only, else null)
 - kg: the weight in kg as a number (subtotal: the Weight box; pack: the kg box)
 - total: the £ amount as a number (subtotal: TOTAL; pack: the price)
-- match: if the label is clearly the same product as one of these order items, copy that order item text exactly; otherwise "".
+- match: if the label is the same product as one of these order items, copy that order item text exactly; otherwise "".
 Order items: ${expect.length ? expect.map(e => JSON.stringify(e)).join(', ') : '(none given)'}
 Read digits carefully; never guess a number you cannot read – use null instead.`;
+
+// step 2: match label names to items by thinking (no photos – quick even with more thinking)
+const MATCH_PROMPT = (labels: { i: number; name: string }[], expect: string[], extra: string[], memory: string[], notes: string) => `You work in a kosher butcher's packing room. Labels were read off packed meat; each label names a product, sometimes abbreviated, misspelt, handwritten, in another word order, with a pack size, or using the shop's own nickname.
+For each label decide which item it is. Think like an experienced butcher: "Mince" = "Minced Beef", "Shnitzel"/"Schnitzel", "Legs x4" = "Chicken Legs (4)", plural/singular, "Top Rib Cubed" vs "Cubed Top Rib" are the same; but different cuts are different (Minced Beef ≠ Minced Steak, Flank ≠ Top Rib).
+1) If it is one of the ORDER ITEMS, put that text exactly in "match".
+2) Otherwise, if it is one of the OTHER ITEMS (products not on this order), put that text exactly in "add_item".
+3) If you are not reasonably sure, leave both "". Never force a match.
+Give a very short "why".
+${notes ? `Things this shop told you:\n${notes}\n` : ''}${memory.length ? `Matches people confirmed before (label → item):\n${memory.join('\n')}\n` : ''}
+ORDER ITEMS: ${expect.map(e => JSON.stringify(e)).join(', ') || '(none)'}
+OTHER ITEMS: ${extra.map(e => JSON.stringify(e)).join(', ') || '(none)'}
+LABELS: ${labels.map(l => `${l.i}: ${JSON.stringify(l.name)}`).join('\n')}`;
+const MATCH_SCHEMA = { type: 'OBJECT', properties: { matches: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+  i: { type: 'INTEGER' }, match: { type: 'STRING' }, add_item: { type: 'STRING' }, why: { type: 'STRING' } }, required: ['i', 'match', 'add_item'] } } }, required: ['matches'] };
+const norm = (s: string) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 const SCHEMA = {
   type: 'OBJECT',
@@ -44,7 +62,7 @@ const SCHEMA = {
         type: 'OBJECT',
         properties: {
           photo: { type: 'INTEGER' }, name: { type: 'STRING' }, match: { type: 'STRING' },
-          kind: { type: 'STRING', enum: ['subtotal', 'pack', 'other'] }, crossed_out: { type: 'BOOLEAN' },
+          kind: { type: 'STRING', enum: ['subtotal', 'pack', 'handwritten', 'other'] }, crossed_out: { type: 'BOOLEAN' },
           packets: { type: 'NUMBER', nullable: true }, kg: { type: 'NUMBER', nullable: true }, total: { type: 'NUMBER', nullable: true },
         },
         required: ['photo', 'name', 'kind', 'crossed_out', 'match'],
@@ -70,7 +88,11 @@ Deno.serve(async req => {
 
     const b = await req.json().catch(() => ({}));
     const images: string[] = Array.isArray(b.images) ? b.images.filter((x: unknown) => typeof x === 'string' && x.length > 100) : [];
-    const expect: string[] = Array.isArray(b.expect) ? b.expect.filter((x: unknown) => typeof x === 'string').slice(0, 200) : [];
+    type Tg = { name: string; item_id: number | null; how: string };
+    const tg = (x: any): Tg | null => typeof x === 'string' ? { name: x, item_id: null, how: '' } : x && typeof x.name === 'string' ? { name: x.name, item_id: Number(x.item_id) || null, how: String(x.how ?? '') } : null;
+    const expT: Tg[] = (Array.isArray(b.expect) ? b.expect : []).map(tg).filter(Boolean).slice(0, 200) as Tg[];
+    const extT: Tg[] = (Array.isArray(b.extra) ? b.extra : []).map(tg).filter(Boolean).slice(0, 400) as Tg[];
+    const expect = expT.map(t => t.name);
     if (!images.length) throw new Fail('Take at least one photo');
     if (images.length > 12) throw new Fail('At most 12 photos at a time');
 
@@ -115,11 +137,53 @@ Deno.serve(async req => {
     let parsed;
     try { parsed = JSON.parse(text); } catch { throw new Fail('Could not read the labels – try a clearer photo'); }
     const labels = (parsed.labels ?? []).map((l: Record<string, unknown>) => ({
-      photo: Number(l.photo) || 0, name: String(l.name ?? '').trim(), match: String(l.match ?? '').trim(),
+      photo: Number(l.photo) || 0, name: String(l.name ?? '').trim(), match: String(l.match ?? '').trim(), add_item_id: null as number | null, why: '', learnt: false,
       kind: l.kind, crossed_out: !!l.crossed_out,
       packets: l.packets == null ? null : Number(l.packets), kg: l.kg == null ? null : Number(l.kg), total: l.total == null ? null : Number(l.total),
     }));
-    return json({ labels, model: goodModel, ms: Date.now() - t0 });
+    const usable = (l: any) => (l.kind === 'subtotal' || l.kind === 'handwritten') && !l.crossed_out;
+    labels.forEach((l: any) => { if (l.match && !expect.includes(l.match)) l.match = ''; });
+
+    // 2a) what was learnt before: the label text people already matched by hand
+    const { data: mem } = await db.from('ord_label_memory').select('label_norm, label_text, item_id, how, uses').order('uses', { ascending: false }).limit(2000);
+    const { data: itemRows } = await db.from('ord_items').select('id, name');
+    const iname = new Map((itemRows ?? []).map(i => [i.id, i.name]));
+    for (const l of labels) {
+      if (!usable(l)) continue;
+      const hits = (mem ?? []).filter(m => m.label_norm === norm(l.name));
+      for (const h of hits) {
+        const t = expT.find(x => x.item_id === h.item_id && (x.how || '') === (h.how || '')) || expT.find(x => x.item_id === h.item_id);
+        if (t) { l.match = t.name; l.add_item_id = null; l.learnt = true; l.why = 'learnt before'; break; }
+        if (!l.match && extT.some(x => x.item_id === h.item_id)) { l.add_item_id = h.item_id; l.learnt = true; l.why = 'learnt before'; break; }
+      }
+    }
+    // 2b) the rest: think it through (text only)
+    const open = labels.map((l: any, i: number) => ({ l, i })).filter(({ l }: any) => usable(l) && !l.match && !l.add_item_id);
+    let matchMs = 0;
+    if (open.length && goodModel && Date.now() - t0 < 95000) {
+      const t1 = Date.now();
+      try {
+        const { data: nt } = await db.from('ord_settings').select('value').eq('key', 'label_notes').maybeSingle();
+        const memLines = (mem ?? []).slice(0, 120).map(m => `${JSON.stringify(m.label_text)} → ${JSON.stringify((iname.get(m.item_id) ?? '?') + (m.how ? ' – ' + m.how : ''))}`);
+        const extraNames = extT.filter(x => !expect.includes(x.name)).map(x => x.name);
+        const mr = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${goodModel}:generateContent`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': k.value }, signal: AbortSignal.timeout(Math.max(8000, 135000 - (Date.now() - t0))),
+          body: JSON.stringify({ contents: [{ parts: [{ text: MATCH_PROMPT(open.map(({ l, i }: any) => ({ i, name: l.name })), expect, extraNames, memLines, (nt?.value ?? '').slice(0, 4000)) }] }],
+            generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: MATCH_SCHEMA, thinkingConfig: { thinkingLevel: 'medium' } } }) });
+        const mj = await mr.json().catch(() => ({}));
+        if (mr.ok) {
+          const mt = mj?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? '';
+          for (const x of (JSON.parse(mt).matches ?? [])) {
+            const l = labels[Number(x.i)]; if (!l || l.match || l.add_item_id) continue;
+            const m = String(x.match ?? '').trim(), a = String(x.add_item ?? '').trim();
+            if (m && expect.includes(m)) { l.match = m; l.why = String(x.why ?? '').slice(0, 120); }
+            else if (a) { const e = extT.find(z => z.name === a); if (e?.item_id) { l.add_item_id = e.item_id; l.why = String(x.why ?? '').slice(0, 120); } }
+          }
+        }
+      } catch { /* matching is a bonus – the figures are still returned */ }
+      matchMs = Date.now() - t1;
+    }
+    return json({ labels, model: goodModel, ms: Date.now() - t0, match_ms: matchMs });
   } catch (e) {
     const msg = e instanceof Fail ? e.message : `Something went wrong: ${(e as Error).message}`;
     return json({ error: msg }, e instanceof Fail ? 400 : 500);

@@ -1,4 +1,7 @@
+# The live app is published by GitHub Pages (.github/workflows/pages.yml).
+# Netlify is still linked to this repo: skip every build there so it uses no credits.
 [build]
+  ignore = "exit 0"
   command = "npm run build"
   publish = "dist"
 

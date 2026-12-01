@@ -564,6 +564,15 @@
     #print .rpi { font-weight: 400; font-size: 8.5pt; color: #444; } #print tr.rpl td:first-child { padding-left: 16px; } #print tr.rpl:not(.rpp) td { font-weight: 600; } #print tr.rpp td { color: #333; font-size: 9pt; } #print tr.rpp td:first-child { padding-left: 30px; }
     #print .rsep { border-left: 2px solid #000 !important; } #print tr.rpt2 td { font-weight: 700; border-top: 2px solid #000; border-bottom: 0; font-size: 10.5pt; padding-top: 6px; } #print table.rp tr { break-inside: avoid; } }
   @media print { #print .pr-k { display: flex; gap: 18px; margin: 4px 0 14px; } #print .pr-k span { border: 1px solid #999; padding: 6px 10px; font-size: 10pt; } #print .pr-k b { display: block; font-size: 14pt; } #print h3 { margin: 16px 0 6px; } }
+  .wrow.wr6 { grid-template-columns: minmax(160px, 1fr) 80px 96px 104px 76px 104px 36px; gap: 18px; } .wrow.wr6 .wstate { grid-column: span 4; }
+  .wrow.wr6.wh span { text-align: center; line-height: 1.15; } .wrow.wr6.wh span:first-child { text-align: left; } .wrow.wr6.wh i { display: block; font-style: normal; font-size: 10px; color: #b3b9cc; }
+  .wrow.wr6 input.wpp, .wrow.wr6 input.wrp { width: 100%; text-align: center; } .wrow.wr6 .wo { white-space: nowrap; }
+  @media (max-width: 760px) { .wrow.wr6 { grid-template-columns: 1fr 72px 84px 60px 84px 34px; gap: 8px; } .wrow.wr6 > .wo { display: none; } .wrow.wr6.wh span:nth-child(2) { display: none; } .wrow.wr6 .wstate { grid-column: span 4; } }
+  tr.pgrp td { background: #f3f5fb; font-weight: 900; color: #1d2a5b; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; padding: 8px 10px; } .chip.ccust { font-size: 12px; padding: 3px 9px; margin-left: 6px; font-weight: 700; }
+  .shtools { display: flex; gap: 10px; align-items: center; margin: 2px 0 10px; flex-wrap: wrap; } .shtools .shfind { width: 240px; flex: none; padding: 8px 12px; } .shtools .chip { padding: 6px 12px; font-size: 13px; }
+  .draftbar { background: #fff6e0; border-radius: 12px; padding: 9px 14px; margin: 4px 0 10px; font-weight: 700; color: #7a5a00; font-size: 14px; }
+  .lbwhy { display: block; font-size: 12px; color: #8a93ad; font-weight: 600; margin-top: 2px; } .lbwhy .link { font-size: 12px; margin-left: 4px; }
+  .lmem { max-height: 260px; overflow: auto; border: 1px solid #eef0f7; border-radius: 12px; } .lmr { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 10px; padding: 7px 12px; border-bottom: 1px solid #eef0f7; font-size: 14px; align-items: center; }
   .hide { display: none !important; }
 </style>
 </head>
@@ -740,11 +749,18 @@ window.onhashchange = () => { const h = norm(location.hash.slice(1)); if (h && h
 let OM = null, OM_BACK = 'orders';
 const isOrd = b => b === 'new' || b === 'order';
 const closeOrder = () => go(OM_BACK || 'orders');
+// a new order that was closed without saving is kept on this device as a draft and comes back on "New order"
+const DRAFT_KEY = 'emh-order-draft';
+const hasContent = o => o && !o.id && !o.saved && (o.customer_id || o.birds || (o.notes || '').trim() || o.lines.some(l => l.item_id || isNum(l.qty_ordered)));
+function keepDraft() { if (!hasContent(O)) return false; try { localStorage.setItem(DRAFT_KEY, JSON.stringify({ at: Date.now(), o: O })); return true; } catch { return false; } }
+const readDraft = () => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); return d?.o ? d : null; } catch { return null; } };
+const dropDraft = () => { try { localStorage.removeItem(DRAFT_KEY); } catch {} };
+window.addEventListener('beforeunload', () => { if (OM) keepDraft(); });
 function go(tab) {
   tab = norm(tab);
   if (!allowed(tab)) return;
   const base = tab.split('/')[0], prev = (cur || '').split('/')[0];
-  if (!isOrd(base) && OM) { const x = OM; OM = null; x.close(); }
+  if (!isOrd(base) && OM) { const x = OM; OM = null; x.close(); if (keepDraft()) toast('Kept as a draft – it comes back when you press New order'); }
   if (isOrd(base) && !isOrd(prev)) OM_BACK = cur || 'orders';
   cur = tab; if (location.hash.slice(1) !== tab) location.hash = tab;
   const navOn = k => document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === k));
@@ -753,7 +769,7 @@ function go(tab) {
     if (isOrd(base)) {   // the order form opens as a pop-up over the page you were on
       if (!$('#view').children.length) { OM_BACK = 'orders'; navOn('orders'); await ordersScreen(); }
       if (!OM) { OM = modal('<button class="mx omx" aria-label="Close">✕</button><div id="o-wrap"></div>'); OM.m.querySelector('.mbox').classList.add('wide', 'omod');
-        OM.m.onclick = e => { if (e.target === OM?.m) closeOrder(); }; OM.m.querySelector('.omx').onclick = closeOrder; }
+        OM.m.onclick = null; OM.m.querySelector('.omx').onclick = closeOrder; }   // clicking outside does nothing – only ✕ / Cancel / Save close it
       return orderScreen(base === 'new' ? null : Number(tab.split('/')[1]));
     }
     if (base === 'proc') return procScreen();
@@ -808,7 +824,14 @@ const isPreset = t => PRESETS.some(p => p.text.trim().toLowerCase() === (t || ''
 const LISTS = { plain: 'Plain items', beef: 'Beef packing', chicken: 'Chicken packing' };
 const listOf = id => item(id)?.list || 'xero';
 const isPack = id => ['beef', 'chicken'].includes(listOf(id));
-const PKD = L => items.find(i => i.packs_for === L);   // the plain item 'Packaged Beef' / 'Packaged Chicken' that stands for a packing group   // packing items: their price on an invoice is optional
+const PKD = L => items.find(i => i.packs_for === L);
+// packing items can belong to some customers only (empty = every customer)
+const forCust = (i, cid) => !i.customer_ids?.length || (cid != null && i.customer_ids.map(Number).includes(Number(cid)));
+const custsTxt = i => !i.customer_ids?.length ? 'Every customer' : i.customer_ids.map(id => cust(Number(id))?.name || '?').join(', ');
+const packGroups = (its, rowFn) => { const shared = its.filter(i => !i.customer_ids?.length), byC = new Map();
+  its.filter(i => i.customer_ids?.length).forEach(i => i.customer_ids.forEach(c => { c = Number(c); if (!byC.has(c)) byC.set(c, []); byC.get(c).push(i); }));
+  const head = t => `<tr class="pgrp"><td colspan="2">${esc(t)}</td></tr>`;
+  return (shared.length ? head('Every customer') + shared.map(rowFn).join('') : '') + [...byC.entries()].sort((a, b) => (cust(a[0])?.name || '').localeCompare(cust(b[0])?.name || '')).map(([c, L]) => head(cust(c)?.name || '?') + L.map(rowFn).join('')).join(''); };   // the plain item 'Packaged Beef' / 'Packaged Chicken' that stands for a packing group   // packing items: their price on an invoice is optional
 const xDesc = it => (it?.xero_desc || it?.xero_name || it?.name || '').trim();   // the line text on the Xero invoice
 const appItems = l => items.filter(i => i.list === l && i.active !== false && !i.orphaned).sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name));
 let PARTS = [];   // what one chicken gives: [{part, per_bird}]
@@ -842,7 +865,8 @@ async function orderScreen(id) {
     o.lines.forEach(l => { l.packing = (pk[l.id] || []).map(r => ({ id: r.id, qty_planned: qf(r.qty_planned), how: r.how, qty_packed: r.qty_packed, weight: r.weight })); l.qty_ordered = qf(l.qty_ordered); });
     O = o;
   } else {
-    O = { id: null, customer_id: null, delivery_date: isoDay(0), prep_date: isoDay(0), notes: '', status: 'new', birds: null, lines: [], prices: {} };
+    const d = readDraft();
+    O = d ? { ...d.o, id: null, status: 'new', saved: false, fromDraft: d.at } : { id: null, customer_id: null, delivery_date: isoDay(0), prep_date: isoDay(0), notes: '', status: 'new', birds: null, lines: [], prices: {} };
   }
   O.showBeef = O.lines.some(l => listOf(l.item_id) === 'beef' && !l.added_by_ops);
   O.showChick = !!O.birds || O.lines.some(l => listOf(l.item_id) === 'chicken' && !l.added_by_ops);
@@ -851,15 +875,22 @@ async function orderScreen(id) {
   drawOrder();
 }
 /* Copy last order: bring back this customer's previous order (items, quantities, chickens, notes) */
-async function lastOrderFor(cid) {
-  const rows = await q(sb.from('ord_orders').select('id, delivery_date').eq('customer_id', cid).order('id', { ascending: false }).limit(1));
-  return rows[0] || null;
+// the customer's last order of each kind: plain items, beef packing, chicken packing
+const kindOf = id => { const L = listOf(id); return L === 'beef' || L === 'chicken' ? L : 'plain'; };
+async function lastOrdersFor(cid) {
+  const rows = await q(sb.from('ord_orders').select('id, delivery_date, birds, ord_lines!ord_lines_order_id_fkey(item_id, removed, added_by_ops, qty_ordered)').eq('customer_id', cid).order('id', { ascending: false }).limit(40));
+  const out = {};
+  rows.forEach(o => { const ls = o.ord_lines.filter(l => !l.removed && !l.added_by_ops && l.qty_ordered != null);
+    const k = new Set(ls.map(l => kindOf(l.item_id))); if (o.birds) k.add('chicken');
+    k.forEach(x => { if (!out[x]) out[x] = o; }); });
+  return out;
 }
-async function copyOrder(fromId) {
+async function copyOrder(fromId, kind) {
   const src = await q(sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').eq('id', fromId).single());
-  const ls = src.ord_lines.filter(l => !l.removed && !l.added_by_ops && l.qty_ordered != null).sort((a, b) => a.position - b.position);
-  O.lines = ls.map(l => ({ item_id: l.item_id, qty_ordered: qf(l.qty_ordered), unit: l.unit || '' }));
-  O.birds = src.birds;
+  const ls = src.ord_lines.filter(l => !l.removed && !l.added_by_ops && l.qty_ordered != null && (!kind || kindOf(l.item_id) === kind)).sort((a, b) => a.position - b.position);
+  const keep = kind ? O.lines.filter(l => !l.added_by_ops && l.item_id && kindOf(l.item_id) !== kind) : [];   // copying one kind keeps the other kinds already entered
+  O.lines = [...keep, ...ls.map(l => ({ item_id: l.item_id, qty_ordered: qf(l.qty_ordered), unit: l.unit || '' }))];
+  if (!kind || kind === 'chicken') O.birds = src.birds;
   O.showBeef = O.lines.some(l => listOf(l.item_id) === 'beef'); O.showChick = !!O.birds || O.lines.some(l => listOf(l.item_id) === 'chicken');
   if (!O.lines.some(l => ['plain', 'xero'].includes(listOf(l.item_id)))) O.lines.push({ item_id: null, qty_ordered: '', unit: '' });
   if (!O.notes && src.notes && !/^Rest of order #/.test(src.notes)) O.notes = src.notes;
@@ -878,6 +909,7 @@ function drawOrder() {
       <div><label>Prepare on</label><input type="date" id="o-prep" value="${esc(o.prep_date)}"></div>
       <div><label>Delivery date</label><input type="date" id="o-del" value="${esc(o.delivery_date)}"></div>
     </div>
+    ${o.fromDraft ? `<div class="draftbar">📝 Your unsaved order from ${new Date(o.fromDraft).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })} is back. <button class="link" id="o-dropdraft">Discard it and start again</button></div>` : ''}
     <div id="o-copy" class="copybar hide"></div>
     <div class="osec"><div class="osh"><b>Items</b></div><div id="o-lines"></div>
       <div class="actions"><button class="btn" id="o-add">+ Add item</button>
@@ -896,17 +928,17 @@ function drawOrder() {
   ${o.id && o.status !== 'new' ? sentSummary(o) : ''}
   ${o.id ? '<div class="card" id="o-hist"><h2>History</h2><p class="muted">Loading…</p></div>' : ''}`;
   combo($('#c-cust'), { list: () => customers, value: o.customer_id, placeholder: 'Type customer name…', addWord: 'customer', onAdd: newCustomer,
-    onPick: id => { o.customer_id = id; showCopy(); const f = document.querySelector('#o-lines .c input'); if (f && !O.lines.some(l => l.item_id)) f.focus(); } });
+    onPick: id => { o.customer_id = id; showCopy(); drawBeef(); drawChick(); const f = document.querySelector('#o-lines .c input'); if (f && !O.lines.some(l => l.item_id)) f.focus(); } });
   const showCopy = () => safe(async () => {
     const bar = $('#o-copy'); if (!bar || !o.customer_id || locked || o.id) return;
-    const last = await lastOrderFor(o.customer_id);
-    if (!last) { bar.classList.add('hide'); return; }
+    const last = await lastOrdersFor(o.customer_id), K = [['plain', 'plain order'], ['beef', 'beef packing'], ['chicken', 'chicken packing']].filter(([k]) => last[k]);
+    if (!K.length) { bar.classList.add('hide'); return; }
     bar.classList.remove('hide');
-    bar.innerHTML = `<button class="btn" id="o-copybtn">↺ Copy last order</button><span class="muted">#${last.id} · ${ukDate(last.delivery_date)}</span>`;
-    $('#o-copybtn').onclick = () => safe(async () => {
-      if (O.lines.some(l => l.item_id) && !confirm('Replace what you have entered with the last order?')) return;
-      await copyOrder(last.id);
-    });
+    bar.innerHTML = `<span class="muted">↺ Copy last:</span>${K.map(([k, t]) => `<button class="btn" data-cp="${k}">${t} <span class="muted">#${last[k].id} · ${ukDate(last[k].delivery_date)}</span></button>`).join('')}`;
+    bar.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => safe(async () => { const k = b.dataset.cp;
+      if (O.lines.some(l => l.item_id && kindOf(l.item_id) === k) && !confirm(`Replace the ${k === 'plain' ? 'plain items' : k + ' packing'} you have entered with the last one?`)) return;
+      await copyOrder(last[k].id, k);
+    }));
   });
   if (o.customer_id) showCopy();
   drawLines(); drawBeef(); drawChick();
@@ -917,6 +949,7 @@ function drawOrder() {
   $('#o-beef')?.addEventListener('click', () => { o.showBeef = true; const n = o.notes; drawOrder(); $('#o-notes').value = n; $('#o-beefbox').scrollIntoView({ block: 'nearest' }); });
   $('#o-chick')?.addEventListener('click', () => { o.showChick = true; const n = o.notes; drawOrder(); $('#o-notes').value = n; $('#o-birds')?.focus(); });
   $('#o-save').onclick = saveOrder;
+  if ($('#o-dropdraft')) $('#o-dropdraft').onclick = () => { if (!confirm('Throw away this draft?')) return; dropDraft(); O.saved = true; orderScreen(null); };
   if ($('#o-print')) $('#o-print').onclick = () => safe(() => printOrder(o.id));
   if ($('#o-back')) $('#o-back').onclick = closeOrder;
   if ($('#o-del-btn')) $('#o-del-btn').onclick = () => safe(async () => {
@@ -968,10 +1001,21 @@ function setPackets(id, v) {
   else if (l) O.lines.splice(O.lines.indexOf(l), 1);
 }
 function sheet(list, attr) {
-  const its = appItems(list);
+  // this customer's packing items (+ the ones for every customer); anything already on the order always shows
+  const all = appItems(list), mine = all.filter(i => forCust(i, O.customer_id) || packLine(i.id));
+  let its = O.sheetAll ? all : mine;
+  if (O.sheetAZ) its = [...its].sort((a, b) => a.name.localeCompare(b.name));
   const add = `<input class="shnew" data-new="${list}" placeholder="+ New ${list} packing item – type the name and press Enter">`;
-  if (!its.length) return `<div class="muted">No ${LISTS[list].toLowerCase()} items yet.</div>${add}`;
-  return `<div class="sheet">${its.map(i => { const l = packLine(i.id); return `<label class="shr ${l ? 'on' : ''}"><span>${esc(i.name)}</span><input ${attr} data-it="${i.id}" inputmode="numeric" placeholder="–" value="${esc(l ? qf(l.qty_ordered) : '')}"></label>`; }).join('')}</div>${add}`;
+  if (!all.length) return `<div class="muted">No ${LISTS[list].toLowerCase()} items yet.</div>${add}`;
+  const more = all.length - mine.length;
+  return `<div class="shtools"><input class="shfind" data-find placeholder="🔍 Type to find"><button class="chip ${O.sheetAZ ? 'on' : ''}" data-az>A–Z</button>
+    ${more ? `<button class="link" data-all>${O.sheetAll ? 'only this customer’s items' : `show all items (${more} more for other customers)`}</button>` : ''}</div><div class="sheet">${its.map(i => { const l = packLine(i.id); return `<label class="shr ${l ? 'on' : ''}"><span>${esc(i.name)}</span><input ${attr} data-it="${i.id}" inputmode="numeric" placeholder="–" value="${esc(l ? qf(l.qty_ordered) : '')}"></label>`; }).join('')}</div>${add}`;
+}
+function wireSheet(box, redraw) {
+  const f = box.querySelector('[data-find]');
+  if (f) f.oninput = () => { const t = f.value.trim().toLowerCase(); box.querySelectorAll('.shr').forEach(r => r.classList.toggle('hide', !!t && !r.textContent.toLowerCase().includes(t) && !r.classList.contains('on'))); };
+  const az = box.querySelector('[data-az]'); if (az) az.onclick = () => { O.sheetAZ = !O.sheetAZ; redraw(); };
+  const al = box.querySelector('[data-all]'); if (al) al.onclick = () => { O.sheetAll = !O.sheetAll; redraw(); };
 }
 function wireNew(box, redraw) {
   const inp = box.querySelector('[data-new]'); if (!inp) return;
@@ -984,7 +1028,7 @@ function drawBeef() {
     <button class="link" data-hide style="margin-left:auto">hide</button></div>${sheet('beef', 'data-bp')}
     <div class="muted" data-tot style="margin-top:6px"></div></div>`;
   const tot = () => { const n = appItems('beef').reduce((a, i) => a + (Number(packLine(i.id)?.qty_ordered) || 0), 0); box.querySelector('[data-tot]').textContent = n ? `📦 ${PKD('beef')?.name || 'Beef packing'}: ${qf(n)} packets` : ''; };
-  wireNew(box, drawBeef);
+  wireNew(box, drawBeef); wireSheet(box, drawBeef);
   box.querySelectorAll('[data-bp]').forEach(i => i.oninput = () => { setPackets(Number(i.dataset.it), i.value.trim()); i.closest('.shr').classList.toggle('on', !!packLine(Number(i.dataset.it))); tot(); });
   box.querySelector('[data-hide]').onclick = () => { if (appItems('beef').some(i => packLine(i.id)) && !confirm('Remove the beef packing from this order?')) return; appItems('beef').forEach(i => setPackets(i.id, '')); O.showBeef = false; const n = O.notes; drawOrder(); $('#o-notes').value = n; };
   tot();
@@ -996,7 +1040,7 @@ function drawChick() {
     <div class="muted" style="margin:8px 0 4px">How they want it packed – packets of each:</div>${sheet('chicken', 'data-cp')}
     <div class="bcbox" data-bc></div></div>`;
   const check = () => box.querySelector('[data-bc]').innerHTML = birdCheckHtml(O.birds, appItems('chicken').map(i => ({ item_id: i.id, packs: packLine(i.id)?.qty_ordered })));
-  wireNew(box, drawChick);
+  wireNew(box, drawChick); wireSheet(box, drawChick);
   box.querySelector('#o-birds').oninput = e => { O.birds = e.target.value.trim(); check(); };
   box.querySelectorAll('[data-cp]').forEach(i => i.oninput = () => { setPackets(Number(i.dataset.it), i.value.trim()); i.closest('.shr').classList.toggle('on', !!packLine(Number(i.dataset.it))); check(); });
   box.querySelector('[data-hide]').onclick = () => { if ((O.birds || appItems('chicken').some(i => packLine(i.id))) && !confirm('Remove the chickens from this order?')) return; appItems('chicken').forEach(i => setPackets(i.id, '')); O.birds = null; O.showChick = false; const n = O.notes; drawOrder(); $('#o-notes').value = n; };
@@ -1035,6 +1079,7 @@ function saveOrder() {
     const id = await q(sb.rpc('ord_save', { p: { id: o.id, action: 'order', customer_id: o.customer_id, delivery_date: o.delivery_date, prep_date: o.prep_date, notes: o.notes,
       lines: lines.map(l => ({ id: l.id, item_id: l.item_id, qty_ordered: l.qty_ordered, unit: l.unit, removed: !!l.removed })), keep_ids: keepOps.map(l => l.id) } }));
     await q(sb.rpc('ord_set_birds', { p_order: o.id || id, p_birds: Number(o.birds) || 0 }));
+    if (!o.id) { o.saved = true; dropDraft(); }
     toast(o.id ? 'Saved' : `Order #${id} saved`);
     closeOrder();
   });
@@ -1219,16 +1264,16 @@ async function shrinkPhoto(file) {
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.85).split(',')[1];
 }
-function labelReader(m, lines, plan, onFill) {
+function labelReader(m, lines, plan, onFill, cid) {
   const box = m.querySelector('[data-lbx]'), input = m.querySelector('[data-ph]');
   let photos = [], result = null;
   // what the labels can belong to: an item on its own, or a packing line of an item
   const targets = () => {
     const t = [];
     lines.forEach((l, ix) => { if (l.mode) return; const nm = item(l.newItem)?.name || '';
-      if ((l.pack || []).length) l.pack.forEach((r, j) => t.push({ key: ix + ':' + j, ix, j, name: `${nm} – ${r.how}`, alt: [r.how, `${r.how} ${nm}`, `${nm} ${r.how}`], want: r.planned, wantU: 'packs',
+      if ((l.pack || []).length) l.pack.forEach((r, j) => t.push({ key: ix + ':' + j, ix, j, item_id: l.newItem, how: r.how || '', name: `${nm} – ${r.how}`, alt: [r.how, `${r.how} ${nm}`, `${nm} ${r.how}`], want: r.planned, wantU: 'packs',
         plan: plan.find(p => p.item_id === l.item_id && (p.how || '') === (r.how || '').trim()) }));
-      else t.push({ key: ix + ':', ix, j: null, name: nm, alt: [], want: l.added_by_ops ? null : l.qty_ordered, wantU: l.unit === 'kg' ? 'kg' : 'packs',
+      else t.push({ key: ix + ':', ix, j: null, item_id: l.newItem, how: '', name: nm, alt: [], want: l.added_by_ops ? null : l.qty_ordered, wantU: l.unit === 'kg' ? 'kg' : 'packs',
         plan: plan.find(p => p.item_id === l.item_id && !(p.how || '')) });
     });
     return t;
@@ -1264,7 +1309,8 @@ function labelReader(m, lines, plan, onFill) {
       const cOk = t.want == null || (t.wantU === 'kg' ? true : Number(s.packets) === Number(t.want));
       let pOk = null, ppk = s.kg ? r2(s.total / s.kg) : null;
       if (t.plan) pOk = t.plan.per === 'pack' ? Math.abs(s.total - t.plan.price * s.packets) <= 0.011 * Math.max(1, s.packets) : Math.abs(s.total - t.plan.price * s.kg) <= 0.006 * s.packets + 0.02;
-      return `<tr class="${cOk && pOk !== false ? 'ok' : 'bad'}"><td>${esc(t.name)}${s.n > 1 ? ` <span class="muted">(${s.n} labels added up)</span>` : ''}</td>
+      const from = used.filter(x => x.to === t.key && normName(x.name) !== normName(t.name));
+      return `<tr class="${cOk && pOk !== false ? 'ok' : 'bad'}"><td>${esc(t.name)}${s.n > 1 ? ` <span class="muted">(${s.n} labels added up)</span>` : ''}${from.map(x => `<div class="lbwhy">label “${esc(x.name)}”${x.learnt ? ' · 🧠 learnt before' : x.why ? ' · ' + esc(x.why) : ''} <button class="link" data-unm="${x.i}">not this</button></div>`).join('')}</td>
         <td class="num ${cOk ? 'g' : 'r'}">${qf(s.packets)}${t.want != null && t.wantU !== 'kg' ? ` <span class="muted">of ${qf(t.want)}</span>` : ''}</td>
         <td class="num">${qf(r3(s.kg))} kg${t.want != null && t.wantU === 'kg' ? ` <span class="muted">of ${qf(t.want)}</span>` : ''}</td>
         <td class="num">${money(r2(s.total))}</td>
@@ -1279,16 +1325,19 @@ function labelReader(m, lines, plan, onFill) {
     box.innerHTML = `<div class="lbh"><b>Labels read</b> <span class="muted">${used.length} subtotal label${used.length === 1 ? '' : 's'} from ${photos.length} photo${photos.length === 1 ? '' : 's'}</span></div>
       <table class="lbtab"><thead><tr><th>Item</th><th class="num">Packets</th><th class="num">Weight</th><th class="num">Total</th><th class="num">Price</th></tr></thead><tbody>${rows}</tbody></table>
       ${extra.length ? `<div class="lbx2"><b class="late-t">On the labels but not matched to this order</b>${extra.map(x => `<div class="lbu"><span>${esc(x.name)} · ${qf(x.packets)} packets · ${qf(x.kg)} kg · ${money(x.total)}</span><select data-to="${x.i}">${opts('')}${addOpts}</select></div>`).join('')}</div>` : ''}
-      ${added.length ? `<div class="lbx2"><b class="g">Added to the order</b>${added.map(x => `<div class="lbu"><span><b>${esc(item(x.add)?.name)}</b> · ${qf(x.packets)} packets · ${qf(x.kg)} kg · ${money(x.total)}</span><button class="link" data-addu="${x.i}">undo</button></div>`).join('')}</div>` : ''}
+      ${added.length ? `<div class="lbx2"><b class="g">Added to the order</b>${added.map(x => `<div class="lbu"><span><b>${esc(item(x.add)?.name)}</b> · ${qf(x.packets)} packets · ${qf(x.kg)} kg · ${money(x.total)}${normName(x.name) !== normName(item(x.add)?.name) ? `<span class="lbwhy">label “${esc(x.name)}”${x.learnt ? ' · 🧠 learnt before' : x.why ? ' · ' + esc(x.why) : ''}</span>` : ''}</span><button class="link" data-addu="${x.i}">undo</button></div>`).join('')}</div>` : ''}
       ${dupes.length ? `<div class="lbx2"><b>Looks like the same label twice – counted once:</b>${dupes.map(x => `<div class="lbu"><span>${esc(x.name)} · ${qf(x.packets)} packets · ${qf(x.kg)} kg</span><button class="link" data-both="${x.i}">count both</button></div>`).join('')}</div>` : ''}
       ${ignored.length ? `<div class="muted lbig">Skipped ${ignored.length} label${ignored.length === 1 ? '' : 's'} (crossed out or single packet labels)</div>` : ''}
       <div class="lbf"><button class="mbtn ghost" data-lbagain>Start again</button><button class="mbtn go" data-lbfill>Fill in these figures</button></div>`;
     box.querySelectorAll('[data-to]').forEach(sel => sel.onchange = () => { const x = result[sel.dataset.to];
       if (sel.value.startsWith('add:')) x.add = Number(sel.value.slice(4)); else x.to = sel.value; draw(); });
     box.querySelectorAll('[data-addu]').forEach(b => b.onclick = () => { delete result[b.dataset.addu].add; draw(); });
+    box.querySelectorAll('[data-unm]').forEach(b => b.onclick = () => { const x = result[b.dataset.unm]; x.to = ''; x.learnt = false; x.why = ''; draw(); });
     box.querySelectorAll('[data-both]').forEach(b => b.onclick = () => { const x = result[b.dataset.both]; x.dupe = false; x.use = true; draw(); });
     box.querySelector('[data-lbagain]').onclick = () => { result = null; photos = []; draw(); };
     box.querySelector('[data-lbfill]').onclick = () => {
+      const learn = used.filter(x => x.to || x.add).map(x => { const t = T.find(z => z.key === x.to); const id = x.add || (t ? lines[t.ix]?.newItem : null);
+        return id && normName(x.name) !== normName(t ? t.name : item(id)?.name) ? { label: x.name, item_id: id, how: t?.how || '' } : null; }).filter(Boolean);
       for (const t of T) {
         const s = sums[t.key]; if (!s) continue; const l = lines[t.ix];
         if (t.j != null) { const r = l.pack[t.j]; r.packed = qf(s.packets); r.kg = qf(r3(s.kg)); r.rp = qf(r2(s.total)); }
@@ -1302,6 +1351,7 @@ function labelReader(m, lines, plan, onFill) {
       added.forEach(x => { const ix = lines.findIndex(z => !z.mode && z.added_by_ops && z.newItem === x.add && !z.id); if (ix >= 0) { x.to = ix + ':'; delete x.add; } });
       // items with a packing list: total kg sent = all its packing lines added up
       lines.forEach(l => { if (!l.mode && (l.pack || []).length && l.pack.every(r => isNum(r.kg))) { l.w = qf(r3(l.pack.reduce((a, r) => a + Number(r.kg), 0))); l.t = '0'; } });
+      if (learn.length) sb.rpc('ord_label_learn', { p: learn }).then(() => {}, () => {});   // the reader remembers these next time
       onFill(); toast('Figures filled in – check them, then Save or Done');
     };
   };
@@ -1315,7 +1365,9 @@ function labelReader(m, lines, plan, onFill) {
       let data, why = '';
       for (let tryNo = 1; tryNo <= 2 && !data; tryNo++) {
         if (tryNo > 1 && go.isConnected) go.textContent = 'Reading… (second try)';
-        const res = await sb.functions.invoke('labels', { body: { images: photos, expect: T.map(t => t.name) } });
+        const onO = new Set(lines.filter(l => !l.mode).map(l => l.newItem)), pL = ['beef', 'chicken'].filter(L => lines.some(l => !l.mode && listOf(l.newItem) === L));
+        const extra = [...pL.flatMap(L => appItems(L).filter(i => forCust(i, cid))), ...appItems('plain').filter(i => !i.packs_for)].filter(i => !onO.has(i.id)).map(i => ({ name: i.name, item_id: i.id }));
+        const res = await sb.functions.invoke('labels', { body: { images: photos, expect: T.map(t => ({ name: t.name, item_id: t.item_id, how: t.how })), extra } });
         if (res.error) { let msg = res.error.message; try { msg = (await res.error.context.json()).error || msg; } catch {}
           if (!/failed to send|fetch|timed? ?out/i.test(msg)) { why = msg; break; } why = 'no answer'; }
         else if (res.data?.busy) why = res.data.error || 'busy';
@@ -1326,10 +1378,11 @@ function labelReader(m, lines, plan, onFill) {
         throw new Error(/key|sign in|only processing/i.test(why) ? why : 'The photo reader could not read the labels this time – please fill the figures in by hand'); }
       const seen = new Set();
       result = (data.labels || []).map((x, i) => {
-        const use = x.kind === 'subtotal' && !x.crossed_out && x.kg != null;
+        const use = (x.kind === 'subtotal' || x.kind === 'handwritten') && !x.crossed_out && x.kg != null;
         const sig = [normName(x.name), x.packets, x.kg, x.total].join('|');
         const dupe = use && seen.has(sig); if (use) seen.add(sig);
-        return { ...x, i, use: use && !dupe, dupe, to: use ? findTarget(x, T) : '' };
+        const to = use ? findTarget(x, T) : '';
+        return { ...x, i, use: use && !dupe, dupe, to, add: use && !to && x.add_item_id ? x.add_item_id : undefined, auto: !!(use && (x.why || x.learnt)) };
       });
       draw();
     } finally { if (go.isConnected) { go.disabled = false; go.textContent = 'Read labels'; } }
@@ -1380,6 +1433,7 @@ async function openWeigh(o) {
     <div class="bcbox hide" data-wbc></div>
     <div class="addrow"><div class="ac"></div></div>
     <div class="mf"><button class="mbtn ghost" data-c>Cancel</button><button class="mbtn ghost" data-sv>Save</button><button class="mbtn go" data-d>Done</button></div>`);
+  m.querySelector('.mbox').classList.add('wide');
   const wl = m.querySelector('.wl');
   // items with a packing list: once any packing kg is filled in, Sent kg = all packing kg added up
   const autoKg = l => (l.pack || []).some(r => isNum(r.kg));
@@ -1425,14 +1479,14 @@ async function openWeigh(o) {
     drawPacks(); totals();
     const plainRows = lines.map((l, ix) => [l, ix]).filter(([l]) => !isPk(l));
     wl.classList.toggle('hide', !plainRows.length);
-    wl.innerHTML = `<div class="wrow wh"><span>Item</span><span>Ordered</span><span>Sent kg</span><span>Trays</span><span></span></div>` +
+    wl.innerHTML = `<div class="wrow wr6 wh"><span>Item</span><span>Ordered</span><span>Packets <i>optional</i></span><span>Sent kg</span><span>Trays</span><span>Resale £ <i>optional</i></span><span></span></div>` +
       plainRows.map(([l, ix]) => {
         let right;
         if (l.mode === 'deleted') right = `<span class="wstate"><button class="lk" data-undo="${ix}">undo</button></span>`;
         else if (l.mode === 'later') right = `<span class="wstate">New order <input type="date" class="ld" data-ld="${ix}" value="${esc(l.ld)}"> <button class="lk" data-undo="${ix}">undo</button></span>`;
-        else if (autoKg(l)) right = `<span><input class="wi auto" data-ix="${ix}" value="${esc(l.w)}" readonly title="Added up from the packing lines"></span><span class="muted wsum">added up</span>`;
-        else right = `<span><input class="wi" data-ix="${ix}" inputmode="decimal" value="${esc(l.w)}"></span><span><input class="ws nav" data-ix="${ix}" inputmode="numeric" value="${esc(l.t === '0' ? '' : l.t)}" placeholder="0"></span>`;
-        return `<div class="wrow ${l.mode === 'deleted' || l.mode === 'later' ? 'dim' : ''}">
+        else if (autoKg(l)) right = `<span></span><span><input class="wi auto" data-ix="${ix}" value="${esc(l.w)}" readonly title="Added up from the packing lines"></span><span class="muted wsum">added up</span><span></span>`;
+        else right = `<span><input class="wpp nav" data-ix="${ix}" inputmode="numeric" value="${esc(l.pm)}" placeholder="–"></span><span><input class="wi" data-ix="${ix}" inputmode="decimal" value="${esc(l.w)}"></span><span><input class="ws nav" data-ix="${ix}" inputmode="numeric" value="${esc(l.t === '0' ? '' : l.t)}" placeholder="0"></span><span><input class="wrv wrp nav" data-ix="${ix}" inputmode="decimal" value="${esc(l.rv)}" placeholder="–"></span>`;
+        return `<div class="wrow wr6 ${l.mode === 'deleted' || l.mode === 'later' ? 'dim' : ''}">
           <span class="wn">${l.mode === 'edit' ? `<span class="ec" data-ec="${ix}"></span>` : `<span class="nmx">${esc(item(l.newItem)?.name)}</span>`}<span class="tgs" data-tg="${ix}">${liveTags(l)}</span></span>
           <span class="wo">${l.added_by_ops ? '—' : `${qf(l.qty_ordered)} ${U(l.unit)}`}</span>
           ${right}
@@ -1457,6 +1511,7 @@ async function openWeigh(o) {
         if (box && box.classList.contains('auto') === autoKg(l)) box.value = l.w; else { if (!autoKg(l) && was) l.w = ''; const pos = i.selectionStart; draw(); const again = wl.querySelector(`.wpq[data-ix="${i.dataset.ix}"][data-j="${i.dataset.j}"][data-f="kg"]`); again?.focus(); again?.setSelectionRange(pos, pos); } }
     });
     wl.querySelectorAll('.wrv').forEach(i => i.oninput = () => lines[i.dataset.ix].rv = i.value.trim());
+    wl.querySelectorAll('.wpp').forEach(i => i.oninput = () => { const l = lines[i.dataset.ix]; l.pm = i.value.trim(); wl.querySelector(`[data-tg="${i.dataset.ix}"]`).innerHTML = liveTags(l); });
     wl.querySelectorAll('.ws').forEach(i => i.addEventListener('input', totals));
 
     wl.querySelectorAll('[data-m]').forEach(b => b.onclick = e => {
@@ -1490,7 +1545,7 @@ async function openWeigh(o) {
   setTimeout(() => m.querySelector('.wi')?.focus(), 50);
   labelReader(m, lines, plan, () => {
     if (lines.some(l => !isPk(l) && isNum(l.rv)) && m.querySelector('[data-rs]')) { resaleOn = true; const b = m.querySelector('[data-rs]'); b.classList.add('on'); b.querySelector('b').textContent = 'ON'; }
-    draw(); });
+    draw(); }, o.customer_id);
 
   // Save = keep what's filled in, order stays in To do.  Done = everything must be filled in.
   const submit = final => safe(async () => {
@@ -1513,7 +1568,7 @@ async function openWeigh(o) {
       }
       if (!/^\d+$/.test(l.t)) throw new Error(`${n}: trays must be a whole number`);
       if (!final) {
-        const bad = [l.w, ...(l.pack || []).flatMap(r => [r.packed, r.kg, resaleOn ? r.rp : '']), resaleOn ? l.rv : ''].find(v => v !== '' && v != null && !isNum(v));
+        const bad = [l.w, ...(l.pack || []).flatMap(r => [r.packed, r.kg, resaleOn ? r.rp : '']), l.rv, l.pm].find(v => v !== '' && v != null && !isNum(v));
         if (bad !== undefined) throw new Error(`${n}: "${bad}" is not a number`);
         if (isNum(l.w) && Number(l.t) > 0 && Number(l.w) - Number(l.t) * TRAY <= 0) throw new Error(`${n}: weight is less than the trays`);
         continue;
@@ -1528,6 +1583,8 @@ async function openWeigh(o) {
       if (l.w === '') throw new Error((l.pack || []).length ? `${n}: fill in the kg on the packing lines, or type the total kg` : `Fill in the kg for ${n} — or use ⋯`);
       if (!isNum(l.w)) throw new Error(`"${l.w}" is not a weight (${n})`);
       if (Number(l.w) < 0) throw new Error(`${n}: weight can’t be below 0`);
+      if (!(l.pack || []).length && l.pm !== '' && l.pm != null && (!isNum(l.pm) || Number(l.pm) < 0)) throw new Error(`${n}: "${l.pm}" is not a number of packets`);
+      if (!(l.pack || []).length && l.rv !== '' && l.rv != null && !isNum(l.rv)) throw new Error(`${n}: "${l.rv}" is not a resale price`);
       if (Number(l.t) > 0 && Number(l.w) - Number(l.t) * TRAY <= 0) throw new Error(`${n}: weight is less than the trays`);
       if (resaleOn && !(l.pack || []).length) {
         if (l.rv === '') throw new Error(`${n}: fill in the resale price — or switch Resale off`);
@@ -1545,7 +1602,7 @@ async function openWeigh(o) {
       const x = { id: l.id || '', item_id: l.newItem, qty_sent: ok ? l.w : '', sent_unit: ok && l.w !== '' ? 'kg' : '', trays: ok ? l.t : '0', removed: !ok, packs_made: ok ? (l.pm ?? '') : '',
         later_date: l.mode === 'later' ? l.ld : '', later_qty: l.mode === 'later' ? qf(l.qty_ordered) : '',
         packing: (l.pack || []).map(r => resaleOn ? { id: r.id, qty_packed: r.packed, weight: r.kg, resale: r.rp } : { id: r.id, qty_packed: r.packed, weight: r.kg }) };
-      if (resaleOn && !(l.pack || []).length) x.resale_total = ok ? l.rv : '';
+      if (!(l.pack || []).length) x.resale_total = ok ? l.rv : '';   // optional resale for a plain item
       return x;
     });
     await q(sb.rpc('ord_save', { p: { id: o.id, action: final ? 'fulfil' : 'sent', resale_on: resaleOn && hasPlain, lines: payload } }));
@@ -2264,11 +2321,11 @@ function rChart(F, g1, g2, met) {
 }
 
 /* pick several customers / items */
-function rPickMany(title, list, sel, done) {
+function rPickMany(title, list, sel, done, noneTxt = 'All (no filter)') {
   const chosen = new Set(sel);
   const { m, close } = modal(`<div class="mh"><h2>${title}</h2><button class="mx">✕</button></div>
     <input class="fsearch" id="pm-s" placeholder="🔍 Type to find"><div class="pmlist"></div>
-    <div class="mf"><button class="mbtn ghost" data-none>All (no filter)</button><button class="mbtn go" data-ok>Show</button></div>`);
+    <div class="mf"><button class="mbtn ghost" data-none>${noneTxt}</button><button class="mbtn go" data-ok>Show</button></div>`);
   const L = [...list].sort((x, y) => x.name.localeCompare(y.name));
   const draw = () => { const s = m.querySelector('#pm-s').value.trim().toLowerCase();
     m.querySelector('.pmlist').innerHTML = L.filter(x => !s || x.name.toLowerCase().includes(s)).map(x => `<label class="pmr"><input type="checkbox" data-pm="${x.id}" ${chosen.has(x.id) ? 'checked' : ''}> ${esc(x.name)}</label>`).join('') || '<div class="muted">Nothing found</div>';
@@ -2470,21 +2527,24 @@ async function settingsScreen(sec) {
 }
 
 /* ================= ADMIN: customers & items ================= */
-let SET = { tab: 'plain' };
+let SET = { tab: 'plain' }, LNOTES = '', LMEM = [];
 async function setupScreen() {
   await loadLists();
   await xeroStatus();
   GK = await q(sb.rpc('ord_secret_info', { p_key: 'gemini_api_key' })).catch(() => null);
+  [LNOTES, LMEM] = await Promise.all([q(sb.from('ord_settings').select('value').eq('key', 'label_notes')).then(r => r[0]?.value || '', () => ''),
+    q(sb.from('ord_label_memory').select('*').order('label_text')).catch(() => [])]);
   const lastRow = (await q(sb.from('ord_settings').select('value').eq('key', 'last_xero_sync')))[0];
   const last = lastRow ? JSON.parse(lastRow.value) : null;
   const usesTxt = i => { const u = i.uses || {}; const b = Object.entries(u).filter(([, v]) => isNum(v) && Number(v)); return b.length ? b.map(([k, v]) => `${qf(v)} ${k === 'bird' ? 'whole bird' : k}`).join(' + ') : '<span class="muted">not counted</span>'; };
   const its = appItems(SET.tab);
   const custRows = customers.filter(c => !c.orphaned && c.active !== false).sort((x, y) => x.name.localeCompare(y.name));
+  const itRow = i => `<tr><td><b>${esc(i.name)}</b>${SET.tab !== 'plain' ? ` <button class="chip ccust" data-ic="${i.id}">👥 ${esc(custsTxt(i))}</button>` : ''}${SET.tab === 'chicken' ? `<div class="muted" style="font-size:13px">per pack: ${usesTxt(i)}</div>` : ''}</td>
+        <td style="text-align:right;white-space:nowrap"><button class="link" data-ie="${i.id}">Edit</button> &nbsp; <button class="link" data-ix="${i.id}" style="color:#e5484d">Remove</button></td></tr>`;
   V().innerHTML = `
     <div class="card" data-ss="items"><h2>Items</h2>
       <div class="seg">${Object.entries(LISTS).map(([k, t]) => `<button data-tab="${k}" class="${SET.tab === k ? 'on' : ''}">${t} <span class="muted">${appItems(k).length}</span></button>`).join('')}</div>
-      <table style="margin-top:10px"><tbody>${its.map(i => `<tr><td><b>${esc(i.name)}</b>${SET.tab === 'chicken' ? `<div class="muted" style="font-size:13px">per pack: ${usesTxt(i)}</div>` : ''}</td>
-        <td style="text-align:right;white-space:nowrap"><button class="link" data-ie="${i.id}">Edit</button> &nbsp; <button class="link" data-ix="${i.id}" style="color:#e5484d">Remove</button></td></tr>`).join('') || `<tr><td class="muted">No ${LISTS[SET.tab].toLowerCase()} yet.</td></tr>`}</tbody></table>
+      <table style="margin-top:10px"><tbody>${(SET.tab === 'plain' ? its.map(itRow).join('') : packGroups(its, itRow)) || `<tr><td class="muted">No ${LISTS[SET.tab].toLowerCase()} yet.</td></tr>`}</tbody></table>
       <div class="row" style="margin-top:10px"><input id="s-inew" placeholder="${SET.tab === 'plain' ? 'e.g. Chuck, Bola, Beef, Chicken' : SET.tab === 'beef' ? 'e.g. Minced Beef, Cubed Flank' : 'e.g. Roaster in 8, Wings ×6, Legs ×4'}"><button class="btn blue" style="flex:none" id="s-iadd">+ Add</button></div></div>
 
     <div class="card" data-ss="chicken"><h2>Chicken pieces</h2><p class="muted">What one chicken gives. Used to check that the chicken packs build back to full birds.</p>
@@ -2508,7 +2568,11 @@ async function setupScreen() {
       : `<p>Not connected.</p><div class="actions"><button class="big blue" id="x-con">Connect Xero</button></div>`}</div>
     <div class="card" data-ss="labels"><h2>Reading labels (Gemini)</h2>
       <p id="s-gk">${GK?.set ? `<b class="ok-t">✓ Key saved</b> <span class="muted">${new Date(GK.set_at).toLocaleDateString('en-GB')} by ${esc(uname(GK.set_by))}</span>` : '<b>No key saved yet</b>'}</p>
-      <div class="row"><input id="s-gkin" type="password" autocomplete="off" placeholder="Paste the Gemini API key"><button class="btn blue" style="flex:none" id="s-gksave">Save key</button>${GK?.set ? '<button class="btn" style="flex:none" id="s-gkdel">Remove</button>' : ''}</div></div>
+      <div class="row"><input id="s-gkin" type="password" autocomplete="off" placeholder="Paste the Gemini API key"><button class="btn blue" style="flex:none" id="s-gksave">Save key</button>${GK?.set ? '<button class="btn" style="flex:none" id="s-gkdel">Remove</button>' : ''}</div>
+      <h3 style="margin:18px 0 4px">Things the reader should know</h3><p class="muted" style="margin:0 0 6px">Plain words, one per line – e.g. “BR = Brisket Roll”, “Pargiot are chicken thighs boneless”. The reader uses these every time.</p>
+      <textarea id="s-lnotes" rows="4" placeholder="e.g. Mince on its own means Minced Beef">${esc(LNOTES)}</textarea><div class="actions"><button class="btn blue" id="s-lnsave">Save</button></div>
+      <h3 style="margin:18px 0 4px">What it has learnt <span class="muted" style="font-weight:600">${LMEM.length}</span></h3><p class="muted" style="margin:0 0 6px">Every time someone matches a label by hand (or keeps its guess) it remembers it. Remove anything wrong.</p>
+      ${LMEM.length ? `<div class="lmem">${LMEM.map(r => `<div class="lmr"><span>“${esc(r.label_text)}”</span><span>→ <b>${esc(item(r.item_id)?.name || '?')}</b>${r.how ? ` – ${esc(r.how)}` : ''} <span class="muted">${r.uses}×</span></span><button class="link" data-lmx="${r.id}" style="color:#e5484d">remove</button></div>`).join('')}</div>` : '<p class="muted">Nothing yet.</p>'}</div>
     <div class="card" data-ss="labels"><h2>Tray weight</h2>
     <div class="row" style="align-items:center"><div style="flex:none"><input id="s-tray" inputmode="decimal" style="width:120px;text-align:right" value="${TRAY}"></div><div style="flex:none">kg per tray</div>
     <div style="flex:none"><button class="btn blue" id="s-tsave">Save</button></div></div></div>`;
@@ -2521,6 +2585,9 @@ async function setupScreen() {
     const row = await q(sb.from('ord_items').insert({ name: n, list: SET.tab, position: appItems(SET.tab).length }).select().single());
     toast('Added'); if (SET.tab === 'chicken') { await loadLists(); chickenItemModal(row.id); } setupScreen(); });
   $('#s-iadd').onclick = addItem; $('#s-inew').onkeydown = e => { if (e.key === 'Enter') addItem(); };
+  document.querySelectorAll('[data-ic]').forEach(b => b.onclick = () => { const it = item(Number(b.dataset.ic));
+    rPickMany(`Which customers get “${it.name}”?`, customers.filter(c => !c.orphaned && c.active !== false && !c.is_test), (it.customer_ids || []).map(Number),
+      ids => safe(async () => { await q(sb.rpc('ord_set_item_customers', { p_item: it.id, p_customers: ids })); it.customer_ids = ids.length ? ids : null; toast(ids.length ? 'Saved' : 'Saved – every customer'); setupScreen(); }), 'Every customer'); });
   document.querySelectorAll('[data-ie]').forEach(b => b.onclick = () => safe(async () => {
     const i = item(Number(b.dataset.ie));
     if (i.list === 'chicken') return chickenItemModal(i.id);
@@ -2590,6 +2657,8 @@ async function setupScreen() {
     try { await xeroCall({ action: 'sync' }); toast('Xero lists refreshed'); await setupScreen(); } finally { b.disabled = false; b.textContent = '↻ Refresh Xero’s item list'; } });
   $('#s-gksave').onclick = () => safe(async () => { const v = $('#s-gkin').value.trim(); if (v.length < 20) throw new Error('Paste the whole key first');
     await q(sb.rpc('ord_set_secret', { p_key: 'gemini_api_key', p_value: v })); toast('Key saved'); setupScreen(); });
+  $('#s-lnsave').onclick = () => safe(async () => { const v = $('#s-lnotes').value.trim(); await q(sb.from('ord_settings').upsert({ key: 'label_notes', value: v })); LNOTES = v; toast('Saved – the reader will use this'); });
+  document.querySelectorAll('[data-lmx]').forEach(b => b.onclick = () => safe(async () => { await q(sb.from('ord_label_memory').delete().eq('id', Number(b.dataset.lmx))); toast('Removed'); setupScreen(); }));
   if ($('#s-gkdel')) $('#s-gkdel').onclick = () => safe(async () => { if (!confirm('Remove the Gemini key? Photo labels will stop working.')) return;
     await q(sb.rpc('ord_set_secret', { p_key: 'gemini_api_key', p_value: '' })); setupScreen(); });
   $('#s-tsave').onclick = () => safe(async () => {
