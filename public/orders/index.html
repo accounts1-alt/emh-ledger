@@ -575,6 +575,7 @@
   .lmem { max-height: 260px; overflow: auto; border: 1px solid #eef0f7; border-radius: 12px; } .lmr { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 10px; padding: 7px 12px; border-bottom: 1px solid #eef0f7; font-size: 14px; align-items: center; }
   .olay.norep { grid-template-columns: 1fr; }
   .repsw { display: inline-flex !important; gap: 6px; align-items: center; margin: 0 !important; font-weight: 700; } .repsw input { width: 18px !important; height: 18px; margin: 0 !important; }
+  .isent { font-size: 12px; color: #8a93ad; font-weight: 600; margin-top: 1px; white-space: nowrap; }
   .hide { display: none !important; }
 </style>
 </head>
@@ -1739,6 +1740,12 @@ async function invOpen(o) {
     const r = pl.get(it.id), per = r?.per || (kg ? 'kg' : 'pack'), qty = per === 'kg' ? kg : packets;
     return { item_id: it.id, description: it.name, qty: qty ? qf(qty) : '', unit: per, price: r ? qf(r.price) : '', kind: 'line' }; }).filter(Boolean);
   const resaleOf = L => live.filter(l => listOf(l.item_id) === L).reduce((a, l) => a + (rsl[l.id] != null ? Number(rsl[l.id]) : 0), 0);
+  // what was sent, shown small under each invoice line: packets / units, kg, resale (a Packaged line = its whole packing group)
+  const sentNote = id => { const L = item(id)?.packs_for, ls = live.filter(l => L ? listOf(l.item_id) === L : l.item_id === id); if (!ls.length) return '';
+    const pk = ls.reduce((a, l) => a + (Number(l.packs_made) || (l.sent_unit && l.sent_unit !== 'kg' ? Number(l.qty_sent) || 0 : 0)), 0);
+    const kg = r3(ls.reduce((a, l) => a + (l.sent_unit === 'kg' ? kgOf(l) || 0 : 0), 0)), rv = ls.reduce((a, l) => a + (rsl[l.id] != null ? Number(rsl[l.id]) : 0), 0);
+    const bits = [pk ? `${qf(pk)} ${ls.some(l => l.packs_made != null) ? 'packets' : 'units'}` : '', kg ? `${qf(kg)} kg` : '', rv ? `resale ${money(rv)}` : ''].filter(Boolean);
+    return bits.length ? `<div class="isent">sent: ${bits.join(' · ')}</div>` : ''; };
   const fromOrder = () => [...pkdLines(), ...live.map(l => {
     const r = pl.get(l.item_id), per = r?.per || (listOf(l.item_id) === 'chicken' ? 'pack' : 'kg');
     const packs = l.packs_made != null ? Number(l.packs_made) : l.unit === 'units' && !l.added_by_ops ? Number(l.qty_ordered) : null;
@@ -1781,7 +1788,7 @@ async function invOpen(o) {
       let head = '';
       if (g !== lastG) { lastG = g; const sub = lines.filter(y => grpOf(y) === g).reduce((a, y) => a + (lt(y) ?? 0), 0);
         head = `<tr class="igh"><td colspan="5">${GN[g]}${g !== 'plain' ? ` <i>packing prices optional${resaleOf(g) ? ` · resale ${money(resaleOf(g))}` : ''}</i>` : ''}</td><td class="num">${sub ? money(sub) : ''}</td><td></td></tr>`; }
-      return head + `<tr class="${bad && edit ? 'bad' : ''} ${g !== 'plain' && needs(x) ? 'pkd' : ''} ${g !== 'plain' && !needs(x) && !isNum(x.price) ? 'nc' : ''}"><td><b>${esc(x.description || item(x.item_id)?.name || '')}</b></td>
+      return head + `<tr class="${bad && edit ? 'bad' : ''} ${g !== 'plain' && needs(x) ? 'pkd' : ''} ${g !== 'plain' && !needs(x) && !isNum(x.price) ? 'nc' : ''}"><td><b>${esc(x.description || item(x.item_id)?.name || '')}</b>${sentNote(x.item_id)}</td>
         <td class="num">${edit ? `<input class="qin" data-q="${i}" inputmode="decimal" list="inv-figs" placeholder="qty" value="${esc(x.qty)}">` : esc(x.qty)}</td>
         <td>${edit ? unitSel(x.unit, i) : unitW(x.unit)}</td>
         <td class="num">${edit ? `<span class="pfx">£</span><input class="price" data-p="${i}" inputmode="decimal" placeholder="${needs(x) ? 'price?' : '—'}" value="${esc(x.price)}"><span class="pfx sfx">${perW(x.unit)}</span>` : money(x.price) + ' ' + perW(x.unit)}</td>
