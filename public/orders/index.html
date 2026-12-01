@@ -576,6 +576,12 @@
   .olay.norep { grid-template-columns: 1fr; }
   .repsw { display: inline-flex !important; gap: 6px; align-items: center; margin: 0 !important; font-weight: 700; } .repsw input { width: 18px !important; height: 18px; margin: 0 !important; }
   .isent { font-size: 12px; color: #8a93ad; font-weight: 600; margin-top: 1px; white-space: nowrap; }
+  .wpkinds { display: flex; gap: 18px; padding: 2px 12px 8px; font-size: 13px; color: #4a5578; } .wpkinds b { color: #1d2a5b; } .pgh small { font-weight: 700; color: #8a93ad; }
+  .chip.ccust.kw { background: #fff3dc; border-color: #f5d48a; }
+  .bell { position: relative; border: 0; background: #eef1fa; border-radius: 50%; width: 38px; height: 38px; font-size: 18px; cursor: pointer; margin-right: 6px; }
+  .bell b { position: absolute; top: -4px; right: -4px; background: #ff6b5b; color: #fff; font-size: 11px; border-radius: 10px; min-width: 18px; height: 18px; line-height: 18px; padding: 0 4px; }
+  .nlist { display: grid; max-height: 60vh; overflow: auto; } .nrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; border-bottom: 1px solid #eef0f7; background: none; padding: 10px 6px; text-align: left; cursor: pointer; color: #1d2a5b; font-size: 15px; }
+  .nrow:hover { background: #f3f5fb; } .nrow small { display: block; color: #8a93ad; font-weight: 600; font-size: 12px; } .nrow:not(.new) b { font-weight: 600; color: #4a5578; }
   .hide { display: none !important; }
 </style>
 </head>
@@ -583,7 +589,7 @@
 <header class="hide" id="top">
   <h1><i>EH</i>Em H</h1>
   <nav id="nav"></nav>
-  <div class="who"><span id="me"></span><a href="#" id="pw">Password</a><a href="#" id="signout">Sign out</a></div>
+  <div class="who"><button id="bell" class="bell hide" title="Orders ready for delivery">🔔<b id="bellN" class="hide"></b></button><span id="me"></span><a href="#" id="pw">Password</a><a href="#" id="signout">Sign out</a></div>
 </header>
 
 <main>
@@ -626,10 +632,10 @@ const uname = e => (e || '').endsWith(STAFF_DOMAIN) ? e.slice(0, -STAFF_DOMAIN.l
 const cust = id => customers.find(c => c.id == id);
 const item = id => items.find(i => i.id == id);
 
-function toast(text, err) {
+function toast(text, err, ms) {
   document.querySelectorAll('.msg').forEach(m => m.remove());
   const el = document.createElement('div'); el.className = 'msg' + (err ? ' err' : ''); el.textContent = text;
-  document.body.appendChild(el); setTimeout(() => el.remove(), err ? 6000 : 2200);
+  document.body.appendChild(el); setTimeout(() => el.remove(), ms || (err ? 6000 : 2200));
 }
 async function q(p) {
   const { data, error } = await p;
@@ -732,6 +738,7 @@ async function boot() {
     role = await q(sb.rpc('ord_role'));
     if (!role) { $('#nav').innerHTML = ''; $('#view').innerHTML = '<div class="card"><h2>Not set up yet</h2><p>Your login works, but an admin has not added you to the orders system yet.</p></div>'; return; }
     REP = role === 'rep' || !!(await q(sb.from('ord_users').select('rep').eq('email', me.toLowerCase())).catch(() => []))[0]?.rep;
+    if (role === 'admin') startNotices();
     MYTABS = role === 'admin' ? TABS.admin : [...(REP ? [['orders', 'My orders']] : []), ...(TABS[role] || [])];
     $('#nav').innerHTML = MYTABS.map(([k, t]) => `<button data-tab="${k}">${t}</button>`).join('');
     document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
@@ -834,7 +841,14 @@ const isPreset = t => PRESETS.some(p => p.text.trim().toLowerCase() === (t || ''
 const LISTS = { plain: 'Plain items', beef: 'Beef packing', chicken: 'Chicken packing' };
 const listOf = id => item(id)?.list || 'xero';
 const isPack = id => ['beef', 'chicken'].includes(listOf(id));
-const PKD = L => items.find(i => i.packs_for === L);
+const PKD2 = (L, kind) => items.find(i => i.packs_for === L && (i.packs_kind || null) === (kind || null));
+const PKD = L => PKD2(L, null);
+// chicken packing items are whole birds or butchered (different fees): each kind has its own Packaged line
+const KIND = { whole: 'Whole birds', butchered: 'Butchered' };
+const ckind = id => listOf(id) === 'chicken' ? (item(id)?.chicken_kind || null) : null;
+const pkdOf = id => { const L = listOf(id); return L === 'beef' || L === 'chicken' ? PKD2(L, ckind(id)) || PKD2(L, null) : null; };
+const kindSplit = (ls, pk, kg) => ['whole', 'butchered'].map(k => { const g = ls.filter(l => listOf(l.newItem ?? l.item_id) === 'chicken' && ckind(l.newItem ?? l.item_id) === k);
+  return g.length ? [k, g.reduce((a, l) => a + (Number(pk(l)) || 0), 0), g.reduce((a, l) => a + (Number(kg(l)) || 0), 0)] : null; }).filter(Boolean);
 // packing items can belong to some customers only (empty = every customer)
 const forCust = (i, cid) => !i.customer_ids?.length || (cid != null && i.customer_ids.map(Number).includes(Number(cid)));
 const custsTxt = i => !i.customer_ids?.length ? 'Every customer' : i.customer_ids.map(id => cust(Number(id))?.name || '?').join(', ');
@@ -1144,7 +1158,8 @@ async function procScreen() {
       <div class="pflags">${!o.seen_at ? '<span class="tg tg-new">new</span>' : ''}${o.prep_date < today ? `<span class="tg tg-late">late · ${ukDate(o.prep_date)}</span>` : ''}${o.birds ? `<span class="pbird">🐔 ${qf(o.birds)} chickens</span>` : ''}${w ? `<span class="pcw">${w}/${live.length} weighed</span>` : ''}</div>
       <div class="pcl">${(() => { const row = l => `<div class="${l.qty_sent != null || l.packs_made != null ? 'ok' : ''}"><span>${l.qty_sent != null || l.packs_made != null ? '✓ ' : ''}${esc(item(l.item_id)?.name)}</span><b>${qf(l.qty_ordered)} ${U(l.unit)}</b></div>`;
         return live.filter(l => !isPack(l.item_id)).map(row).join('') + ['beef', 'chicken'].map(L => { const g = live.filter(l => listOf(l.item_id) === L); if (!g.length) return '';
-          return `<div class="pgh"><span>📦 ${esc(PKD(L)?.name || LISTS[L])}</span><b>${qf(g.reduce((a, l) => a + (Number(l.qty_ordered) || 0), 0))} packets</b></div>` + g.map(row).join(''); }).join(''); })()}</div>${o.notes ? `<div class="pcnote">${esc(o.notes)}</div>` : ''}</button>`;
+          const ks = L === 'chicken' ? kindSplit(g, l => l.qty_ordered, () => 0) : [];
+          return `<div class="pgh"><span>📦 ${esc(PKD(L)?.name || LISTS[L])}${ks.length ? `<small> · ${ks.map(([k, n]) => `${KIND[k].toLowerCase()} ${qf(n)}`).join(' · ')}</small>` : ''}</span><b>${qf(g.reduce((a, l) => a + (Number(l.qty_ordered) || 0), 0))} packets</b></div>` + g.map(row).join(''); }).join(''); })()}</div>${o.notes ? `<div class="pcnote">${esc(o.notes)}</div>` : ''}</button>`;
   };
   const taskRow = t => `<div class="ptask ${t.done ? 'done' : ''}"><button class="tick" data-t="${t.id}" data-dn="${t.done ? 1 : 0}" aria-label="${t.done ? 'Untick' : 'Tick'}"><span class="cbx">${t.done ? '✓' : ''}</span></button>
       <span class="ttx" data-seen="${!t.seen_at && !t.done ? t.id : ''}">${esc(t.text)}${!t.seen_at && !t.done ? ' <span class="tg tg-new">new</span>' : ''}${t.due_date < today ? ` · <b class="late-t">${ukDate(t.due_date)}</b>` : ''}</span></div>`;
@@ -1480,7 +1495,8 @@ async function openWeigh(o) {
     ['beef', 'chicken'].forEach(L => { const g = live.filter(l => listOf(l.newItem) === L), n = v => Math.round(v * 1000) / 1000;
       const P = m.querySelector(`[data-psp="${L}"]`); if (!P) return;
       P.textContent = qf(n(g.reduce((a, l) => a + (Number(l.pm) || 0), 0))) + ' pk'; m.querySelector(`[data-psk="${L}"]`).textContent = qf(n(g.reduce((a, l) => a + (isNum(l.w) ? Number(l.w) : 0), 0))) + ' kg';
-      const rv = g.reduce((a, l) => a + (isNum(l.rv) ? Number(l.rv) : 0), 0); m.querySelector(`[data-psr="${L}"]`).textContent = rv ? money(rv) : ''; });
+      const rv = g.reduce((a, l) => a + (isNum(l.rv) ? Number(l.rv) : 0), 0); m.querySelector(`[data-psr="${L}"]`).textContent = rv ? money(rv) : '';
+      const kk = L === 'chicken' && m.querySelector('[data-pkk]'); if (kk) kk.innerHTML = kindSplit(g, l => l.pm, l => isNum(l.w) ? l.w : 0).map(([k, pk, kg]) => `<span><b>${KIND[k]}</b> ${qf(pk)} pk · ${qf(n(kg))} kg</span>`).join(''); });
     const pkt = m.querySelector('[data-pkt]');
     if (pkt) pkt.innerHTML = `<span class="sech">Packing weights</span>${hasBeef ? `<span>Beef packing <b>${qf(b)} kg</b></span>` : ''}${hasChick ? `<span>Chicken packing <b>${qf(c)} kg</b></span>` : ''}`;
     if (hasChick) { const bc = m.querySelector('[data-wbc]'); bc.classList.remove('hide');
@@ -1491,7 +1507,7 @@ async function openWeigh(o) {
     pgs.innerHTML = ['beef', 'chicken'].map(list => {
       const rows = lines.map((l, ix) => [l, ix]).filter(([l]) => listOf(l.newItem) === list);
       if (!rows.length) return '';
-      return `<div class="wpg"><div class="wpgr wpsum"><span class="wn">📦 ${esc(PKD(list)?.name || LISTS[list])}</span><span></span><span data-psp="${list}"></span><span data-psk="${list}"></span><span data-psr="${list}"></span></div><div class="wpgr wpgh"><span>${LISTS[list]}</span><span>Ordered</span><span>Packets</span><span>Kg <i>(optional)</i></span><span>Resale £ <i>(optional)</i></span></div>
+      return `<div class="wpg"><div class="wpgr wpsum"><span class="wn">📦 ${esc(PKD(list)?.name || LISTS[list])}</span><span></span><span data-psp="${list}"></span><span data-psk="${list}"></span><span data-psr="${list}"></span></div>${list === 'chicken' ? '<div class="wpkinds" data-pkk></div>' : ''}<div class="wpgr wpgh"><span>${LISTS[list]}</span><span>Ordered</span><span>Packets</span><span>Kg <i>(optional)</i></span><span>Resale £ <i>(optional)</i></span></div>
         ${rows.map(([l, ix]) => `<div class="wpgr"><span class="wn">${esc(item(l.newItem)?.name)}${l.added_by_ops ? ' <span class="tg tg-add">added</span>' : ''}${l.id && !l.added_by_ops && !l.later ? ` <button class="lk wpl" data-pl="${ix}" title="Send the rest on a new order">send later</button>` : ''}</span><span class="wo">${l.added_by_ops ? '—' : qf(l.qty_ordered)}</span>
           <input class="wpm nav ${pmCls(l)}" data-ix="${ix}" inputmode="numeric" value="${esc(l.pm)}"><input class="wpw nav" data-ix="${ix}" inputmode="decimal" value="${esc(l.w)}"><input class="wrv nav" data-ix="${ix}" inputmode="decimal" value="${esc(l.rv)}"></div>
           ${l.later ? `<div class="wplater">→ New order on <input type="date" data-pld="${ix}" value="${esc(l.ld)}"> for <input data-plq="${ix}" inputmode="numeric" value="${esc(l.lq)}"> packets <button class="lk" data-plu="${ix}">undo</button></div>` : ''}`).join('')}</div>`;
@@ -1641,7 +1657,7 @@ async function openWeigh(o) {
     await q(sb.rpc('ord_save', { p: { id: o.id, action: final ? 'fulfil' : 'sent', resale_on: resaleOn && hasPlain, lines: payload } }));
     if (hasChick || hasBeef) await q(sb.rpc('ord_set_dispatch_weights', { p_order: o.id, p_bird_kg: isNum(bkg) ? Number(bkg) : null, p_beef_kg: isNum(fkg) ? Number(fkg) : null }));
     const moved = lines.filter(l => l.mode === 'later' || (l.later && l.id)).length;
-    close(); toast((final ? `✓ ${cust(o.customer_id)?.name} done` : `Saved – ${cust(o.customer_id)?.name} is still to do`) + (moved ? ` · ${moved} item${moved > 1 ? 's' : ''} moved to a new order` : ''));
+    close(); toast((final ? `✓ ${cust(o.customer_id)?.name} done – the office has been told it’s ready` : `Saved – ${cust(o.customer_id)?.name} is still to do`) + (moved ? ` · ${moved} item${moved > 1 ? 's' : ''} moved to a new order` : ''));
     refresh();
   });
   m.querySelector('[data-sv]').onclick = () => submit(false);
@@ -1756,15 +1772,17 @@ async function invOpen(o) {
   const kgOf = l => l.qty_net != null ? Number(l.qty_net) : null;
   const r3 = v => Math.round(v * 1000) / 1000;
   const sumKg = f => r3(live.filter(f).reduce((a, l) => a + (kgOf(l) || 0), 0));
-  const figs = [['Beef packing', sumKg(l => listOf(l.item_id) === 'beef')], ['Chicken packing', sumKg(l => listOf(l.item_id) === 'chicken')],
+  const kinds = kindSplit(live, l => l.packs_made, l => kgOf(l));
+  const figs = [['Beef packing', sumKg(l => listOf(l.item_id) === 'beef')], ...(kinds.length ? kinds.map(([k, n, w]) => [`${KIND[k]} · ${qf(n)} packets`, r3(w)]) : []), ['Chicken packing', kinds.length ? 0 : sumKg(l => listOf(l.item_id) === 'chicken')],
  [`Chickens${o.birds ? ` (${qf(o.birds)})` : ''} weighed`, o.bird_kg != null ? Number(o.bird_kg) : 0]].filter(([, v]) => v);
-  const pkdLines = () => ['beef', 'chicken'].map(L => { const g = live.filter(l => listOf(l.item_id) === L), it = PKD(L); if (!g.length || !it) return null;
+  const pkdLines = () => { const G = new Map(); live.forEach(l => { const p = pkdOf(l.item_id); if (!p) return; if (!G.has(p.id)) G.set(p.id, []); G.get(p.id).push(l); });
+    return [...G.entries()].map(([pid, g]) => { const it = item(pid);
     const packets = g.reduce((a, l) => a + (Number(l.packs_made) || 0), 0), kg = r3(g.reduce((a, l) => a + (kgOf(l) || 0), 0));
     const r = pl.get(it.id), per = r?.per || (kg ? 'kg' : 'pack'), qty = per === 'kg' ? kg : packets;
-    return { item_id: it.id, description: it.name, qty: qty ? qf(qty) : '', unit: per, price: r ? qf(r.price) : '', kind: 'line' }; }).filter(Boolean);
+    return { item_id: it.id, description: it.name, qty: qty ? qf(qty) : '', unit: per, price: r ? qf(r.price) : '', kind: 'line' }; }); };
   const resaleOf = L => live.filter(l => listOf(l.item_id) === L).reduce((a, l) => a + (rsl[l.id] != null ? Number(rsl[l.id]) : 0), 0);
   // what was sent, shown small under each invoice line: packets / units, kg, resale (a Packaged line = its whole packing group)
-  const sentNote = id => { const L = item(id)?.packs_for, ls = live.filter(l => L ? listOf(l.item_id) === L : l.item_id === id); if (!ls.length) return '';
+  const sentNote = id => { const L = item(id)?.packs_for, ls = live.filter(l => L ? pkdOf(l.item_id)?.id === id : l.item_id === id); if (!ls.length) return '';
     const pk = ls.reduce((a, l) => a + (Number(l.packs_made) || (l.sent_unit && l.sent_unit !== 'kg' ? Number(l.qty_sent) || 0 : 0)), 0);
     const kg = r3(ls.reduce((a, l) => a + (l.sent_unit === 'kg' ? kgOf(l) || 0 : 0), 0)), rv = ls.reduce((a, l) => a + (rsl[l.id] != null ? Number(rsl[l.id]) : 0), 0);
     const bits = [pk ? `${qf(pk)} ${ls.some(l => l.packs_made != null) ? 'packets' : 'units'}` : '', kg ? `${qf(kg)} kg` : '', rv ? `resale ${money(rv)}` : ''].filter(Boolean);
@@ -1780,7 +1798,7 @@ async function invOpen(o) {
   const GORD = { plain: 0, beef: 1, chicken: 2 };
   const sortLines = L => L.map((x, i) => [x, i]).sort((a, b) => GORD[grpOf(a[0])] - GORD[grpOf(b[0])] || (item(b[0].item_id)?.packs_for ? 1 : 0) - (item(a[0].item_id)?.packs_for ? 1 : 0) || a[1] - b[1]).map(a => a[0]);
   const needs = x => !isPack(x.item_id);   // plain lines must have qty + price; packing lines only if a price is given
-  const savedPlus = L => saved.length && edit ? [...pkdLines().filter(p => !L.some(x => x.item_id === p.item_id)), ...L] : L;
+  const savedPlus = L => saved.length && edit ? [...pkdLines().filter(p => !L.some(x => x.item_id === p.item_id || item(x.item_id)?.packs_for === item(p.item_id)?.packs_for)), ...L] : L;
   let lines = sortLines(savedPlus(saved.length ? saved.map(x => ({ ...x, qty: x.qty != null ? qf(x.qty) : '', price: x.price != null ? qf(x.price) : '', discount: x.discount != null ? qf(x.discount) : '' })) : fromOrder()));
   const lt = x => isNum(x.qty) && isNum(x.price) ? Math.round(Number(x.qty) * Number(x.price) * (1 - (isNum(x.discount) ? Number(x.discount) : 0) / 100) * 100) / 100 : null;
   const tot = () => lines.reduce((a, x) => a + (lt(x) ?? 0), 0);
@@ -2177,6 +2195,49 @@ async function ordersScreen() {
   document.querySelectorAll('.oside [data-un]').forEach(x => x.onclick = () => safe(async () => { await q(sb.rpc('ord_task_tick', { p_id: Number(x.dataset.un), p_done: false })); toast('Back on the list'); ordersScreen(); }));
 }
 
+/* ================= READY FOR DELIVERY (admin notices) =================
+   When processing presses Done, the database adds a notice. The admin's app checks every 30 seconds:
+   a bell with a count, a pop-up message, a beep and – if allowed – a phone / computer notification. */
+let NOTICES = [], NSEEN = new Set(), NTIMER = null;
+async function loadNotices(first) {
+  const rows = await q(sb.from('ord_notices').select('*').order('created_at', { ascending: false }).limit(40)).catch(() => null);
+  if (!rows) return;
+  NOTICES = rows;
+  const unseen = rows.filter(n => !n.seen_at), fresh = unseen.filter(n => !NSEEN.has(n.id));
+  unseen.forEach(n => NSEEN.add(n.id));
+  const b = $('#bellN'); b.textContent = unseen.length; b.classList.toggle('hide', !unseen.length);
+  if (!first && fresh.length) {
+    await fillOrdCust(fresh);
+    const t2 = fresh.length === 1 ? `✅ Order #${fresh[0].order_id} · ${cust(ORDCUST.get(fresh[0].order_id))?.name || ''} is ready for delivery` : `✅ ${fresh.length} orders are ready for delivery`;
+    toast(t2, false, 8000); beep();
+    try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Em H Orders', { body: t2.replace('✅ ', ''), tag: 'emh-ready' }); } catch {}
+  }
+}
+const ORDCUST = new Map();
+async function fillOrdCust(ns) { const ids = ns.map(n => n.order_id).filter(id => id && !ORDCUST.has(id)); if (!ids.length) return;
+  (await q(sb.from('ord_orders').select('id, customer_id, delivery_date, fulfilled_by').in('id', ids)).catch(() => [])).forEach(o => ORDCUST.set(o.id, o.customer_id)); }
+function beep() { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(a.destination); o.start(); setTimeout(() => { o.frequency.value = 1320; }, 140); setTimeout(() => { o.stop(); a.close(); }, 320); } catch {} }
+function startNotices() {
+  $('#bell').classList.remove('hide');
+  $('#bell').onclick = openNotices;
+  loadNotices(true); clearInterval(NTIMER); NTIMER = setInterval(() => { if (!document.hidden || ('Notification' in window && Notification.permission === 'granted')) loadNotices(false); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadNotices(false); });
+}
+async function openNotices() {
+  await loadNotices(true); await fillOrdCust(NOTICES);
+  const perm = 'Notification' in window ? Notification.permission : 'unsupported';
+  const { m, close } = modal(`<div class="mh"><h2>Ready for delivery</h2><button class="mx">✕</button></div>
+    ${NOTICES.length ? `<div class="nlist">${NOTICES.map(n => `<button class="nrow ${n.seen_at ? '' : 'new'}" data-no="${n.order_id}"><span><b>#${n.order_id} · ${esc(cust(ORDCUST.get(n.order_id))?.name || '')}</b><small>packed by ${esc(uname(n.created_by || ''))} · ${new Date(n.created_at).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</small></span><span>${n.seen_at ? '' : '<i class="tg tg-new">new</i>'} ›</span></button>`).join('')}</div>` : '<p class="muted">Nothing yet – when processing presses Done, the order shows here.</p>'}
+    ${perm === 'default' ? '<p class="muted" style="margin-top:12px">Get a pop-up on this phone / computer too (while Em H Orders is open in a tab): <button class="link" id="n-perm">turn on alerts</button></p>' : perm === 'denied' ? '<p class="muted" style="margin-top:12px">Alerts are blocked in this browser’s settings – you’ll still see the bell and a beep.</p>' : ''}
+    <div class="mf"><button class="mbtn ghost" data-c>Close</button>${NOTICES.some(n => !n.seen_at) ? '<button class="mbtn go" data-all>Mark all as seen</button>' : ''}</div>`);
+  m.querySelector('.mx').onclick = close; m.querySelector('[data-c]').onclick = close;
+  const seenAll = async () => { await q(sb.rpc('ord_notices_seen', { p_ids: null })); loadNotices(true); };
+  if (m.querySelector('[data-all]')) m.querySelector('[data-all]').onclick = () => safe(async () => { await seenAll(); close(); });
+  if (m.querySelector('#n-perm')) m.querySelector('#n-perm').onclick = () => Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Alerts on' : 'Alerts not allowed'); close(); });
+  m.querySelectorAll('[data-no]').forEach(b => b.onclick = () => safe(async () => { const n = NOTICES.find(x => String(x.order_id) === b.dataset.no && !x.seen_at);
+    if (n) await q(sb.rpc('ord_notices_seen', { p_ids: [n.id] })); close(); loadNotices(true); go('order/' + b.dataset.no); }));
+}
+
 /* ================= REPORTING =================
    Everything is worked out in the browser from "facts": one per order line sent (packets / units, kg, resale) and
    one per invoice line of an invoiced order (£). Facts are filtered, grouped (group by + then by) and drawn. */
@@ -2264,7 +2325,7 @@ async function reportsScreen() {
   const g1 = R.g1, g2 = R.g2 === g1 ? '' : R.g2, met = R.metric;
   const rows = rSort(rGroup(F, g1), g1, met);
   rows.forEach(r => { r.subs = g2 ? rSort(rGroup(r.facts, g2), g2, met) : []; if (g2 !== 'item') return; rItemOrder(r.subs);
-    r.subs.forEach(x => { const L = item(x.k)?.packs_for; if (!L) return; const g = r.subs.filter(y => y.type === L && !item(y.k)?.packs_for);
+    r.subs.forEach(x => { const L = item(x.k)?.packs_for; if (!L) return; const g = r.subs.filter(y => y.type === L && !item(y.k)?.packs_for && pkdOf(y.k)?.id === x.k);
       x.packets = g.reduce((a, y) => a + y.packets, 0); x.kg = g.reduce((a, y) => a + y.kg, 0); x.resale = g.reduce((a, y) => a + y.resale, 0); }); });
   if (rows.length <= 3) rows.forEach(r => R.open.add(g1 + ':' + r.k));
   const chip = (k, t, on, attr) => `<button class="chip ${on ? 'on' : ''}" ${attr}="${k}">${t}</button>`;
@@ -2591,7 +2652,7 @@ async function setupScreen() {
   const usesTxt = i => { const u = i.uses || {}; const b = Object.entries(u).filter(([, v]) => isNum(v) && Number(v)); return b.length ? b.map(([k, v]) => `${qf(v)} ${k === 'bird' ? 'whole bird' : k}`).join(' + ') : '<span class="muted">not counted</span>'; };
   const its = appItems(SET.tab);
   const custRows = customers.filter(c => !c.orphaned && c.active !== false).sort((x, y) => x.name.localeCompare(y.name));
-  const itRow = i => `<tr><td><b>${esc(i.name)}</b>${SET.tab !== 'plain' ? ` <button class="chip ccust" data-ic="${i.id}">👥 ${esc(custsTxt(i))}</button>` : ''}${SET.tab === 'chicken' ? `<div class="muted" style="font-size:13px">per pack: ${usesTxt(i)}</div>` : ''}</td>
+  const itRow = i => `<tr><td><b>${esc(i.name)}</b>${SET.tab !== 'plain' ? ` <button class="chip ccust" data-ic="${i.id}">👥 ${esc(custsTxt(i))}</button>` : ''}${SET.tab === 'chicken' ? ` <button class="chip ccust ${i.chicken_kind === 'whole' ? 'kw' : ''}" data-ck="${i.id}" title="Charged as whole birds or butchered – click to switch">🐔 ${i.chicken_kind ? KIND[i.chicken_kind] : 'not set'}</button>` : ''}${SET.tab === 'chicken' ? `<div class="muted" style="font-size:13px">per pack: ${usesTxt(i)}</div>` : ''}</td>
         <td style="text-align:right;white-space:nowrap"><button class="link" data-ie="${i.id}">Edit</button> &nbsp; <button class="link" data-ix="${i.id}" style="color:#e5484d">Remove</button></td></tr>`;
   V().innerHTML = `
     <div class="card" data-ss="items"><h2>Items</h2>
@@ -2637,6 +2698,8 @@ async function setupScreen() {
     const row = await q(sb.from('ord_items').insert({ name: n, list: SET.tab, position: appItems(SET.tab).length }).select().single());
     toast('Added'); if (SET.tab === 'chicken') { await loadLists(); chickenItemModal(row.id); } setupScreen(); });
   $('#s-iadd').onclick = addItem; $('#s-inew').onkeydown = e => { if (e.key === 'Enter') addItem(); };
+  document.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => safe(async () => { const it = item(Number(b.dataset.ck)), nk = it.chicken_kind === 'whole' ? 'butchered' : 'whole';
+    await q(sb.rpc('ord_set_chicken_kind', { p_item: it.id, p_kind: nk })); it.chicken_kind = nk; toast(`${it.name}: ${KIND[nk]}`); setupScreen(); }));
   document.querySelectorAll('[data-ic]').forEach(b => b.onclick = () => { const it = item(Number(b.dataset.ic));
     rPickMany(`Which customers get “${it.name}”?`, customers.filter(c => !c.orphaned && c.active !== false && !c.is_test), (it.customer_ids || []).map(Number),
       ids => safe(async () => { await q(sb.rpc('ord_set_item_customers', { p_item: it.id, p_customers: ids })); it.customer_ids = ids.length ? ids : null; toast(ids.length ? 'Saved' : 'Saved – every customer'); setupScreen(); }), 'Every customer'); });
