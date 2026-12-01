@@ -573,6 +573,8 @@
   .draftbar { background: #fff6e0; border-radius: 12px; padding: 9px 14px; margin: 4px 0 10px; font-weight: 700; color: #7a5a00; font-size: 14px; }
   .lbwhy { display: block; font-size: 12px; color: #8a93ad; font-weight: 600; margin-top: 2px; } .lbwhy .link { font-size: 12px; margin-left: 4px; }
   .lmem { max-height: 260px; overflow: auto; border: 1px solid #eef0f7; border-radius: 12px; } .lmr { display: grid; grid-template-columns: 1fr 1.3fr auto; gap: 10px; padding: 7px 12px; border-bottom: 1px solid #eef0f7; font-size: 14px; align-items: center; }
+  .olay.norep { grid-template-columns: 1fr; }
+  .repsw { display: inline-flex !important; gap: 6px; align-items: center; margin: 0 !important; font-weight: 700; } .repsw input { width: 18px !important; height: 18px; margin: 0 !important; }
   .hide { display: none !important; }
 </style>
 </head>
@@ -612,7 +614,12 @@ const isoDay = (off = 0) => { const d = new Date(); d.setDate(d.getDate() + off)
 const isNum = v => v !== '' && v != null && !isNaN(Number(v));
 const ST = { new: 'To prepare', fulfilled: 'Ready to invoice', invoiced: 'Invoiced' };
 
-let customers = [], items = [], me = '', role = '';
+let customers = [], items = [], me = '', role = '', REP = false, MYTABS = [];
+// sales reps: a rep sees "My orders" (their own customers only); prices only if they are also admin / invoicing
+const isAdmin = () => role === 'admin';
+const canPrice = () => role === 'admin' || role === 'invoicing';
+const myCustomers = () => customers.filter(c => (c.rep_email || '') === me.toLowerCase());
+const repView = () => !isAdmin() && REP;
 const STAFF_DOMAIN = '@staff.emhbutchers.co.uk';
 const uname = e => (e || '').endsWith(STAFF_DOMAIN) ? e.slice(0, -STAFF_DOMAIN.length) : (e || '');
 const cust = id => customers.find(c => c.id == id);
@@ -714,7 +721,7 @@ const TABS = {
   invoicing: [['inv', 'Invoicing']],
 };
 const OLD = { home: 'dash', links: 'setup/links', staff: 'setup/staff' };
-const norm = t => (OLD[t] || t) === 'dash' && role && role !== 'admin' ? TABS[role][0][0] : OLD[t] || t;
+const norm = t => (OLD[t] || t) === 'dash' && role && role !== 'admin' ? MYTABS[0][0] : OLD[t] || t;
 const refresh = () => go(cur);
 async function boot() {
   const { data: { session } } = await sb.auth.getSession();
@@ -723,15 +730,17 @@ async function boot() {
   await safe(async () => {
     role = await q(sb.rpc('ord_role'));
     if (!role) { $('#nav').innerHTML = ''; $('#view').innerHTML = '<div class="card"><h2>Not set up yet</h2><p>Your login works, but an admin has not added you to the orders system yet.</p></div>'; return; }
-    $('#nav').innerHTML = TABS[role].map(([k, t]) => `<button data-tab="${k}">${t}</button>`).join('');
+    REP = role === 'rep' || !!(await q(sb.from('ord_users').select('rep').eq('email', me.toLowerCase())).catch(() => []))[0]?.rep;
+    MYTABS = role === 'admin' ? TABS.admin : [...(REP ? [['orders', 'My orders']] : []), ...(TABS[role] || [])];
+    $('#nav').innerHTML = MYTABS.map(([k, t]) => `<button data-tab="${k}">${t}</button>`).join('');
     document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
     await loadLists();
     const ts = await q(sb.from('ord_settings').select('*').eq('key', 'tray_kg')); if (ts[0]) TRAY = Number(ts[0].value);
     const want = norm(location.hash.slice(1));
-    go(want && allowed(want) ? want : TABS[role][0][0]);
+    go(want && allowed(want) ? want : MYTABS[0][0]);
   });
 }
-const allowed = t => TABS[role]?.some(([k]) => k === t.split('/')[0]) || (role === 'admin' && (t.startsWith('order/') || t === 'new'));
+const allowed = t => MYTABS.some(([k]) => k === t.split('/')[0]) || ((role === 'admin' || REP) && (t.startsWith('order/') || t === 'new'));
 $('#li-go').onclick = () => safe(async () => {
   const u = $('#li-email').value.trim().toLowerCase();
   const { error } = await sb.auth.signInWithPassword({ email: u.includes('@') ? u : u + STAFF_DOMAIN, password: $('#li-pass').value });
@@ -898,7 +907,7 @@ async function copyOrder(fromId, kind) {
   toast(`Copied order #${fromId} – change the numbers and save`);
 }
 function drawOrder() {
-  const o = O, locked = o.status === 'invoiced';
+  const o = O, locked = o.status === 'invoiced' || (!isAdmin() && o.status !== 'new');   // a rep can change an order only until processing starts
   ($('#o-wrap') || $('#view')).innerHTML = `<div class="card" id="o-card">
     <h2>${o.id ? `Order #${o.id} <span class="badge s-${o.status}">${ST[o.status]}</span>` : 'New order'}</h2>
     ${o.id ? `<p class="muted">Entered by ${esc(uname(o.created_by))}${o.fulfilled_by ? ` · prepared by ${esc(uname(o.fulfilled_by))}` : ''}${o.invoiced_by ? ` · invoiced by ${esc(uname(o.invoiced_by))}${o.invoice_number ? ' (' + esc(o.invoice_number) + ')' : ''}` : ''}</p>` : ''}
@@ -922,12 +931,12 @@ function drawOrder() {
       <button class="big" id="o-save">${o.id ? 'Save changes' : 'Save order'}</button>
       <button class="btn" id="o-back">${o.id ? 'Back' : 'Cancel'}</button>
       ${o.id ? '<button class="btn" id="o-print">Print / PDF</button>' : ''}
-      ${o.id && o.status === 'new' ? '<button class="btn red" id="o-del-btn" style="margin-left:auto">Delete order</button>' : ''}
+      ${o.id && o.status === 'new' && isAdmin() ? '<button class="btn red" id="o-del-btn" style="margin-left:auto">Delete order</button>' : ''}
     </div>
   </div>
   ${o.id && o.status !== 'new' ? sentSummary(o) : ''}
   ${o.id ? '<div class="card" id="o-hist"><h2>History</h2><p class="muted">Loading…</p></div>' : ''}`;
-  combo($('#c-cust'), { list: () => customers, value: o.customer_id, placeholder: 'Type customer name…', addWord: 'customer', onAdd: newCustomer,
+  combo($('#c-cust'), { list: () => isAdmin() ? customers : myCustomers(), value: o.customer_id, placeholder: 'Type customer name…', addWord: 'customer', onAdd: isAdmin() ? newCustomer : null,
     onPick: id => { o.customer_id = id; showCopy(); drawBeef(); drawChick(); const f = document.querySelector('#o-lines .c input'); if (f && !O.lines.some(l => l.item_id)) f.focus(); } });
   const showCopy = () => safe(async () => {
     const bar = $('#o-copy'); if (!bar || !o.customer_id || locked || o.id) return;
@@ -982,7 +991,7 @@ function drawLines(focusLast) {
       <button class="link" data-rm>✕ remove</button>
       ${l.packing?.length ? `<div class="muted" style="flex-basis:100%;font-size:13px">Packing (older order): ${l.packing.map(r => `${r.qty_planned !== '' ? r.qty_planned + ' × ' : ''}${esc(r.how)}`).join(', ')}</div>` : ''}`;
     box.appendChild(row);
-    const c = combo(row.querySelector('.c'), { list: () => l.item_id && listOf(l.item_id) === 'xero' ? [item(l.item_id), ...appItems('plain').filter(i => !i.packs_for)] : appItems('plain').filter(i => !i.packs_for), value: l.item_id, placeholder: 'Type item name…', addWord: 'plain item', onAdd: n => newItem(n, 'plain'), onPick: id => { l.item_id = id;
+    const c = combo(row.querySelector('.c'), { list: () => l.item_id && listOf(l.item_id) === 'xero' ? [item(l.item_id), ...appItems('plain').filter(i => !i.packs_for)] : appItems('plain').filter(i => !i.packs_for), value: l.item_id, placeholder: 'Type item name…', addWord: 'plain item', onAdd: isAdmin() ? n => newItem(n, 'plain') : null, onPick: id => { l.item_id = id;
       if (!l.unit && LAST_UNIT[id]) { l.unit = LAST_UNIT[id]; row.querySelectorAll('.tog button').forEach(x => x.classList.toggle('on', x.dataset.u === l.unit)); row.querySelector('.tog').classList.remove('need'); }
       row.querySelector('.q').focus(); } });
     row.querySelector('.q').oninput = e => l.qty_ordered = e.target.value.trim();
@@ -1005,7 +1014,7 @@ function sheet(list, attr) {
   const all = appItems(list), mine = all.filter(i => forCust(i, O.customer_id) || packLine(i.id));
   let its = O.sheetAll ? all : mine;
   if (O.sheetAZ) its = [...its].sort((a, b) => a.name.localeCompare(b.name));
-  const add = `<input class="shnew" data-new="${list}" placeholder="+ New ${list} packing item – type the name and press Enter">`;
+  const add = isAdmin() ? `<input class="shnew" data-new="${list}" placeholder="+ New ${list} packing item – type the name and press Enter">` : '';
   if (!all.length) return `<div class="muted">No ${LISTS[list].toLowerCase()} items yet.</div>${add}`;
   const more = all.length - mine.length;
   return `<div class="shtools"><input class="shfind" data-find placeholder="🔍 Type to find"><button class="chip ${O.sheetAZ ? 'on' : ''}" data-az>A–Z</button>
@@ -1047,7 +1056,7 @@ function drawChick() {
   check();
 }
 function sentSummary(o) {
-  const showP = role !== 'processing';
+  const showP = canPrice();
   const rows = o.lines.map(l => {
     const p = o.prices[l.id];
     const pkx = (l.packing || []).map(r => `${r.qty_planned !== '' && r.qty_planned != null ? qf(r.qty_planned) + ' × ' : ''}${esc(r.how)}${r.qty_packed != null ? ` <b>→ ${qf(r.qty_packed)} packed${r.weight != null ? ', ' + qf(r.weight) + ' kg' : ''}${r.resale != null && role === 'admin' ? ', resale ' + money(r.resale) : ''}</b>` : ''}`).join(' · ');
@@ -2059,7 +2068,7 @@ async function dashScreen() {
 }
 
 /* ================= ORDERING: every order ================= */
-const H = { f: 'open', range: 'all', search: '' };
+const H = { f: 'open', range: 'all', search: '', rep: '' };
 const rangeOf = r => r === 'week' ? [weekStart(0), addDays(weekStart(0), 6)] : r === 'lweek' ? [weekStart(-1), addDays(weekStart(0), -1)]
   : r === 'month' ? [monthStart(0), addDays(monthStart(1), -1)] : r === 'lmonth' ? [monthStart(-1), addDays(monthStart(0), -1)] : [null, null];
 async function ordersScreen() {
@@ -2067,29 +2076,38 @@ async function ordersScreen() {
   const [a, b] = rangeOf(H.range);
   let qi = sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').eq('status', 'invoiced');
   qi = a ? qi.gte('delivery_date', a).lte('delivery_date', b) : qi;
-  const [open, invd, tasks] = await Promise.all([
+  const adm = isAdmin();
+  let [open, invd, tasks, people] = await Promise.all([
     q(sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').neq('status', 'invoiced').order('prep_date').order('id')),
     q(qi.order('invoiced_at', { ascending: false }).limit(a ? 1000 : 60)),
-    q(sb.from('ord_tasks').select('*').or(`done.eq.false,done_at.gte.${new Date(Date.now() - 14 * 864e5).toISOString()}`).order('due_date').order('created_at')),
+    adm ? q(sb.from('ord_tasks').select('*').or(`done.eq.false,done_at.gte.${new Date(Date.now() - 14 * 864e5).toISOString()}`).order('due_date').order('created_at')) : [],
+    adm ? q(sb.from('ord_users').select('email, name, role, rep')).catch(() => []) : [],
   ]);
+  // a rep sees only their own customers' orders; the admin can look at one rep's orders
+  const mineC = new Set(myCustomers().map(c => c.id)), reps = people.filter(p => p.rep || p.role === 'rep');
+  const repOf = o => cust(o.customer_id)?.rep_email || '';
+  if (!adm) { open = open.filter(o => mineC.has(o.customer_id)); invd = invd.filter(o => mineC.has(o.customer_id)); }
+  else if (H.rep) { open = open.filter(o => repOf(o) === H.rep); invd = invd.filter(o => repOf(o) === H.rep); }
   const all = [...open, ...invd];
   all.forEach(o => { o.lines = o.ord_lines.filter(l => !l.removed).sort((x, y) => x.position - y.position); delete o.ord_lines; });
   const tot = {}, priced = all.filter(o => o.status !== 'new');
-  (await moneyLines(priced)).forEach(x => tot[x.order_id] = (tot[x.order_id] || 0) + lineAmt(x));
+  if (canPrice()) (await moneyLines(priced)).forEach(x => tot[x.order_id] = (tot[x.order_id] || 0) + lineAmt(x));
   $('#view').innerHTML = `
     <div class="fbar">
-      <button class="big" id="h-new">+ New order</button><button class="btn" id="h-prep">+ Prep task</button><button class="btn" id="h-shop">+ Shop order</button><button class="btn" id="h-invt">+ Invoicing task</button>
-      <input class="fsearch grow" id="h-search" placeholder="🔍 Customer, order # or item" value="${esc(H.search)}"></div>
-    <div class="olay"><div id="h-tabs"></div>
-      <aside class="oside">
+      <button class="big" id="h-new">+ New order</button>${adm ? '<button class="btn" id="h-prep">+ Prep task</button><button class="btn" id="h-shop">+ Shop order</button><button class="btn" id="h-invt">+ Invoicing task</button>' : ''}
+      <input class="fsearch grow" id="h-search" placeholder="🔍 Customer, order # or item" value="${esc(H.search)}">
+      ${adm && reps.length ? `<select class="fsel" id="h-rep"><option value="">All reps</option>${reps.map(p => `<option value="${esc(p.email)}" ${H.rep === p.email ? 'selected' : ''}>${esc(p.name || uname(p.email))}</option>`).join('')}</select>` : ''}</div>
+    ${!adm && !mineC.size ? '<div class="card"><div class="empty">No customers are given to you yet – ask the office.</div></div>' : ''}
+    <div class="olay ${adm ? '' : 'norep'}"><div id="h-tabs"></div>
+      ${adm ? '' : '<!--'}<aside class="oside">
         <div class="card"><div class="dch"><span>Prep tasks</span><b>${tasks.filter(t => t.kind === 'prep' && !t.done).length}</b></div><div id="h-tp"></div></div>
         <div class="card"><div class="dch"><span>Shop orders</span><b>${tasks.filter(t => t.kind === 'shop' && !t.done).length}</b></div><div id="h-ts"></div></div>
         <div class="card"><div class="dch"><span>Invoicing tasks</span><b>${tasks.filter(t => t.kind === 'inv' && !t.done).length}</b></div><div id="h-ti"></div></div>
-      </aside></div>`;
+      </aside>${adm ? '' : '-->'}</div>`;
   const taskList = k => { const L = tasks.filter(t => t.kind === k && !t.done), D = tasks.filter(t => t.kind === k && t.done).sort((x, y) => (y.done_at || '').localeCompare(x.done_at || ''));
     return (L.length ? L.map(t => `<div class="otask"><button class="tick" data-t="${t.id}" aria-label="Tick"><span class="cbx"></span></button><span class="ttx" data-te="${t.id}">${esc(t.text)}<i class="${t.due_date < today ? 'late-t' : ''}">${t.due_date === today ? 'Today' : ukDate(t.due_date)}</i></span></div>`).join('') : '<div class="pempty">Nothing open</div>') + (D.length ? `<details class="tdone"><summary>Ticked off · ${D.length} <span class="muted">(last 2 weeks)</span></summary>
       ${D.map(t => `<div class="otask done"><span class="ok">✓</span><span class="ttx">${esc(t.text)}<i>${t.done_by ? esc(uname(t.done_by)) + ' · ' : ''}${t.done_at ? new Date(t.done_at).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}</i></span><button class="link sm" data-un="${t.id}">undo</button></div>`).join('')}</details>` : ''); };
-  $('#h-tp').innerHTML = taskList('prep'); $('#h-ts').innerHTML = taskList('shop'); $('#h-ti').innerHTML = taskList('inv');
+  if (adm) { $('#h-tp').innerHTML = taskList('prep'); $('#h-ts').innerHTML = taskList('shop'); $('#h-ti').innerHTML = taskList('inv'); }
   const match = o => { const t = H.search.trim().toLowerCase().replace(/^#/, ''); if (!t) return true;
     return String(o.id) === t || (cust(o.customer_id)?.name || '').toLowerCase().includes(t) || o.lines.some(l => (item(l.item_id)?.name || '').toLowerCase().includes(t)); };
   const pkey = o => o.prep_date < today ? 'late' : o.prep_date;
@@ -2099,7 +2117,7 @@ async function ordersScreen() {
   const arrows = o => { const G = toProc.filter(x => pkey(x) === pkey(o)), i = G.indexOf(o);
     return G.length > 1 ? `<span class="pri"><button data-mv="${o.id}" data-dir="-1" ${i === 0 ? 'disabled' : ''} title="Do earlier">▲</button><button data-mv="${o.id}" data-dir="1" ${i === G.length - 1 ? 'disabled' : ''} title="Do later">▼</button></span>` : ''; };
   const row = o => `<tr class="click ${o.status === 'new' && o.prep_date < today ? 'late' : ''}" data-o="${o.id}">
-      <td class="muted">${o.status === 'new' && !H.search ? arrows(o) : ''}#${o.id}</td><td><b>${esc(cust(o.customer_id)?.name)}</b></td>
+      <td class="muted">${o.status === 'new' && !H.search && adm ? arrows(o) : ''}#${o.id}</td><td><b>${esc(cust(o.customer_id)?.name)}</b></td>
       <td class="${o.status === 'new' && o.prep_date < today ? 'late-t' : ''}">${o.prep_date === today ? 'Today' : ukDate(o.prep_date)}</td><td>${ukDate(o.delivery_date)}</td>
       <td class="oitems">${items(o) || '—'}</td><td class="num">${o.birds ? qf(o.birds) : ''}</td>
       <td class="num">${tot[o.id] ? money(tot[o.id]) : ''}</td><td class="muted">${o.invoice_number ? esc(o.invoice_number) : esc(uname(o.created_by))}</td></tr>`;
@@ -2108,7 +2126,7 @@ async function ordersScreen() {
       ${L.length ? `<div class="otw"><table class="otab"><thead><tr><th>#</th><th>Customer</th><th>Prepare</th><th>Delivery</th><th>Items</th><th class="num">Chickens</th><th class="num">Total</th><th>${key === 'inv' ? 'Invoice' : 'Entered by'}</th></tr></thead>
       <tbody>${L.map(row).join('')}</tbody></table></div>` : `<div class="pempty">${H.search ? 'Nothing matches' : 'None'}</div>`}</section>`; };
   const draw = () => {
-    $('#h-tabs').innerHTML = sec('new', 'To process', toProc, '<span class="muted" style="font-size:13px">▲▼ sets the order the team works in</span>')
+    $('#h-tabs').innerHTML = sec('new', 'To process', toProc, adm ? '<span class="muted" style="font-size:13px">▲▼ sets the order the team works in</span>' : '')
       + sec('ful', 'To invoice', open.filter(o => o.status === 'fulfilled'))
       + sec('inv', 'Invoiced', invd, `<span class="grow"></span>${[['all', 'Latest'], ['week', 'This week'], ['lweek', 'Last week'], ['month', 'This month'], ['lmonth', 'Last month']].map(([k, t]) => `<button class="chip sm ${H.range === k ? 'on' : ''}" data-r="${k}">${t}</button>`).join('')}`);
     document.querySelectorAll('tr[data-o]').forEach(r => r.onclick = e => { if (e.target.closest('.pri')) return; go('order/' + r.dataset.o); });
@@ -2121,7 +2139,8 @@ async function ordersScreen() {
   };
   draw();
   $('#h-new').onclick = () => go('new');
-  $('#h-prep').onclick = () => taskModal('prep'); $('#h-shop').onclick = () => taskModal('shop'); $('#h-invt').onclick = () => taskModal('inv');
+  if (adm) { $('#h-prep').onclick = () => taskModal('prep'); $('#h-shop').onclick = () => taskModal('shop'); $('#h-invt').onclick = () => taskModal('inv'); }
+  if ($('#h-rep')) $('#h-rep').onchange = e => { H.rep = e.target.value; ordersScreen(); };
   const si = $('#h-search'); si.oninput = () => { H.search = si.value; draw(); };
   document.querySelectorAll('.otask .tick').forEach(x => x.onclick = () => safe(async () => { await q(sb.rpc('ord_task_tick', { p_id: Number(x.dataset.t), p_done: true })); toast('Ticked off'); ordersScreen(); }));
   document.querySelectorAll('[data-te]').forEach(x => x.onclick = () => { const t = tasks.find(y => y.id == x.dataset.te); taskModal(t.kind, t); });
@@ -2131,7 +2150,7 @@ async function ordersScreen() {
 /* ================= REPORTING =================
    Everything is worked out in the browser from "facts": one per order line sent (packets / units, kg, resale) and
    one per invoice line of an invoiced order (£). Facts are filtered, grouped (group by + then by) and drawn. */
-const R = { range: 'l3m', from: '', to: '', cust: [], item: [], type: 'all', g1: 'cust', g2: 'item', metric: 'amt', page: null, open: new Set(), views: null };
+const R = { range: 'l3m', from: '', to: '', cust: [], item: [], type: 'all', rep: '', g1: 'cust', g2: 'item', metric: 'amt', page: null, open: new Set(), views: null };
 const RDIM = { cust: 'Customer', item: 'Item', type: 'Type', week: 'Week', month: 'Month', order: 'Order' };
 const RMET = { amt: '£ invoiced', kg: 'kg', packets: 'Packets' };
 const RTYPE = { plain: 'Plain', beef: 'Beef packing', chicken: 'Chicken packing' };
@@ -2208,7 +2227,8 @@ async function reportsScreen() {
   const D = await rLoad(a, b);
   if (R.views == null) R.views = await q(sb.from('ord_report_views').select('*').order('name')).catch(() => []);
   if (R.page) return R.page.k === 'cust' ? rCustPage(D) : rItemPage(D);
-  const pass = f => (!R.cust.length || R.cust.includes(f.cust)) && (!R.item.length || R.item.includes(f.item)) && (R.type === 'all' || f.type === R.type);
+  const pass = f => (!R.cust.length || R.cust.includes(f.cust)) && (!R.item.length || R.item.includes(f.item)) && (R.type === 'all' || f.type === R.type) && (!R.rep || cust(f.cust)?.rep_email === R.rep);
+  const repList = [...new Set(customers.map(c => c.rep_email).filter(Boolean))];
   const F = D.facts.filter(f => f.date >= a && pass(f)), P = D.facts.filter(f => f.date < a && pass(f));
   const T = rAgg(F), TP = rAgg(P);
   const g1 = R.g1, g2 = R.g2 === g1 ? '' : R.g2, met = R.metric;
@@ -2240,7 +2260,8 @@ async function reportsScreen() {
       <div class="rrw"><span class="rl">Customer</span><button class="chip ${R.cust.length ? 'on' : ''}" id="r-cust">${pickTxt(R.cust, k => cust(k)?.name)} ▾</button>
         <span class="rl">Item</span><button class="chip ${R.item.length ? 'on' : ''}" id="r-item">${pickTxt(R.item, k => item(k)?.name)} ▾</button>
         <span class="rl">Type</span>${chip('all', 'All', !typeOk, 'data-ty')}${Object.entries(RTYPE).map(([k, t]) => chip(k, t, R.type === k, 'data-ty')).join('')}
-        ${R.cust.length || R.item.length || typeOk ? '<button class="link sm" id="r-clear">clear filters</button>' : ''}</div>
+        ${repList.length ? `<span class="rl">Rep</span>${chip('', 'All', !R.rep, 'data-rp')}${repList.map(e => chip(e, esc(uname(e)), R.rep === e, 'data-rp')).join('')}` : ''}
+        ${R.cust.length || R.item.length || typeOk || R.rep ? '<button class="link sm" id="r-clear">clear filters</button>' : ''}</div>
       <div class="rrw"><span class="rl">Group by</span>${Object.entries(RDIM).map(([k, t]) => chip(k, t, g1 === k, 'data-g1')).join('')}
         <span class="rl">Then by</span>${Object.entries(RDIM).filter(([k]) => k !== g1).map(([k, t]) => chip(k, t, g2 === k, 'data-g2')).join('')}${chip('', 'none', !g2, 'data-g2')}
         <span class="rl">Chart</span>${Object.entries(RMET).map(([k, t]) => chip(k, t, met === k, 'data-m')).join('')}</div></div>
@@ -2261,12 +2282,13 @@ async function reportsScreen() {
   document.querySelectorAll('[data-r]').forEach(x => x.onclick = () => { R.range = x.dataset.r; if (R.range === 'custom' && !R.from) { R.from = a; R.to = b; } reportsScreen(); });
   if ($('#r-a')) { $('#r-a').onchange = e => { R.from = e.target.value; reportsScreen(); }; $('#r-b').onchange = e => { R.to = e.target.value; reportsScreen(); }; }
   document.querySelectorAll('[data-ty]').forEach(x => x.onclick = () => { R.type = x.dataset.ty; reportsScreen(); });
+  document.querySelectorAll('[data-rp]').forEach(x => x.onclick = () => { R.rep = x.dataset.rp; reportsScreen(); });
   document.querySelectorAll('[data-g1]').forEach(x => x.onclick = () => { R.g1 = x.dataset.g1; if (R.g2 === R.g1) R.g2 = ''; R.open.clear(); reportsScreen(); });
   document.querySelectorAll('[data-g2]').forEach(x => x.onclick = () => { R.g2 = x.dataset.g2; R.open.clear(); reportsScreen(); });
   document.querySelectorAll('[data-m]').forEach(x => x.onclick = () => { R.metric = x.dataset.m; reportsScreen(); });
   $('#r-cust').onclick = () => rPickMany('Customers', customers.filter(c => !c.orphaned && D.facts.some(f => f.cust === c.id)), R.cust, ids => { R.cust = ids; reportsScreen(); });
   $('#r-item').onclick = () => rPickMany('Items', items.filter(i => D.facts.some(f => f.item === i.id)), R.item, ids => { R.item = ids; reportsScreen(); });
-  if ($('#r-clear')) $('#r-clear').onclick = () => { R.cust = []; R.item = []; R.type = 'all'; reportsScreen(); };
+  if ($('#r-clear')) $('#r-clear').onclick = () => { R.cust = []; R.item = []; R.type = 'all'; R.rep = ''; reportsScreen(); };
   document.querySelectorAll('[data-tog]').forEach(x => x.onclick = () => { const p = x.dataset.tog; R.open.has(p) ? R.open.delete(p) : R.open.add(p); reportsScreen(); });
   document.querySelectorAll('[data-pg]').forEach(x => x.onclick = () => { const [k, id] = x.dataset.pg.split(':'); R.page = { k, id: Number(id) }; reportsScreen(); });
   document.querySelectorAll('[data-ord]').forEach(x => x.onclick = () => rOrder(D, Number(x.dataset.ord)));
@@ -2280,7 +2302,7 @@ async function reportsScreen() {
       <div class="mf"><button class="mbtn ghost" data-c>Cancel</button><button class="mbtn go" data-ok>Save</button></div>`);
     m.querySelector('.mx').onclick = close; m.querySelector('[data-c]').onclick = close; setTimeout(() => m.querySelector('#rv-n').focus(), 30);
     m.querySelector('[data-ok]').onclick = () => safe(async () => { const name = m.querySelector('#rv-n').value.trim(); if (!name) throw new Error('Give it a name');
-      const spec = { range: R.range, from: R.from, to: R.to, cust: R.cust, item: R.item, type: R.type, g1: R.g1, g2: R.g2, metric: R.metric };
+      const spec = { range: R.range, from: R.from, to: R.to, cust: R.cust, item: R.item, type: R.type, rep: R.rep, g1: R.g1, g2: R.g2, metric: R.metric };
       await q(sb.from('ord_report_views').insert({ name, spec })); close(); R.views = null; toast('View saved'); reportsScreen(); }); };
   // exports
   const title = `${RDIM[g1]}${g2 ? ' / ' + RDIM[g2].toLowerCase() : ''}`;
@@ -2849,15 +2871,19 @@ function workOutInvoice(o, rules) {
 }
 
 /* ================= ADMIN: staff ================= */
-const GROUPS = { admin: 'Admin – sees everything', processing: 'Processing – prepares orders, no prices', invoicing: 'Invoicing – prices & invoices' };
+const GROUPS = { admin: 'Admin – sees everything', processing: 'Processing – prepares orders, no prices', invoicing: 'Invoicing – prices & invoices', rep: 'Sales rep only – enters & follows their own orders' };
 async function staffScreen() {
   const people = await q(sb.from('ord_users').select('*').order('role').order('name'));
   const gsel = (v, attrs) => `<select ${attrs}>${Object.entries(GROUPS).map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   const mine = p => p.email === me.toLowerCase();
   V().innerHTML = `<div class="card"><h2>Staff</h2>
-    <table><thead><tr><th>Name</th><th>Username</th><th>Group</th><th></th></tr></thead><tbody>${people.map(p => `<tr><td>${esc(p.name)}</td><td>${esc(uname(p.email))}</td>
+    <table><thead><tr><th>Name</th><th>Username</th><th>Group</th><th>Sales rep</th><th></th></tr></thead><tbody>${people.map(p => { const isR = p.rep || p.role === 'rep', mc = customers.filter(c => c.rep_email === p.email);
+      return `<tr><td>${esc(p.name)}</td><td>${esc(uname(p.email))}</td>
       <td>${mine(p) ? GROUPS[p.role] : gsel(p.role, `data-role="${esc(p.email)}"`)}</td>
-      <td class="num">${mine(p) ? '<span class="muted">you</span>' : `<button class="link" data-pw="${esc(p.email)}">Reset password</button><button class="link" data-rm="${esc(p.email)}">Remove</button>`}</td></tr>`).join('')}</tbody></table></div>
+      <td><label class="repsw"><input type="checkbox" data-rep="${esc(p.email)}" ${isR ? 'checked' : ''} ${p.role === 'rep' ? 'disabled' : ''}> rep</label>
+        ${isR ? `<button class="chip ccust" data-repc="${esc(p.email)}">👥 ${mc.length ? mc.length + ' customer' + (mc.length > 1 ? 's' : '') : 'choose customers'}</button>` : ''}</td>
+      <td class="num">${mine(p) ? '<span class="muted">you</span>' : `<button class="link" data-pw="${esc(p.email)}">Reset password</button><button class="link" data-rm="${esc(p.email)}">Remove</button>`}</td></tr>`; }).join('')}</tbody></table>
+    <p class="muted" style="margin-top:10px">A sales rep enters orders for their own customers and follows them. Tick “rep” for anyone who also needs this, then choose their customers. They see prices only if their group is Admin or Invoicing.</p></div>
   <div class="card"><h2>Add a person</h2>
     <div class="row"><div><label>Name</label><input id="p-name"></div><div><label>Username</label><input id="p-email" autocapitalize="none" spellcheck="false" placeholder="e.g. moshe"></div>
       <div><label>Password</label><input id="p-pass" placeholder="at least 6 characters"></div><div><label>Group</label>${gsel('processing', 'id="p-role"')}</div></div>
@@ -2868,6 +2894,13 @@ async function staffScreen() {
     toast('Added – login: ' + u); staffScreen();
   });
   document.querySelectorAll('[data-role]').forEach(s => s.onchange = () => safe(async () => { await q(sb.from('ord_users').update({ role: s.value }).eq('email', s.dataset.role)); toast('Group changed'); }));
+  const repCusts = email => customers.filter(c => c.rep_email === email).map(c => c.id);
+  document.querySelectorAll('[data-rep]').forEach(c => c.onchange = () => safe(async () => {
+    await q(sb.rpc('ord_set_rep', { p_email: c.dataset.rep, p_on: c.checked, p_customers: c.checked ? repCusts(c.dataset.rep) : [] }));
+    await loadLists(); toast(c.checked ? 'Sales rep on – now choose their customers' : 'Sales rep off'); staffScreen(); }));
+  document.querySelectorAll('[data-repc]').forEach(b => b.onclick = () => { const email = b.dataset.repc;
+    rPickMany(`Customers for ${uname(email)}`, customers.filter(c => !c.orphaned && c.active !== false && !c.is_test).map(c => ({ ...c, name: c.rep_email && c.rep_email !== email ? `${c.name}  (now ${uname(c.rep_email)})` : c.name })), repCusts(email),
+      ids => safe(async () => { await q(sb.rpc('ord_set_rep', { p_email: email, p_on: true, p_customers: ids })); await loadLists(); toast('Saved'); staffScreen(); }), 'None'); });
   document.querySelectorAll('[data-pw]').forEach(b => b.onclick = () => safe(async () => {
     const pw = prompt('New password for ' + uname(b.dataset.pw) + ' (at least 6 characters):'); if (pw == null) return;
     await q(sb.rpc('ord_set_password', { p_email: b.dataset.pw, p_password: pw })); toast('Password changed');
