@@ -1306,7 +1306,7 @@ function labelReader(m, lines, plan, onFill, cid) {
       box.querySelectorAll('[data-rmph]').forEach(b => b.onclick = () => { photos.splice(+b.dataset.rmph, 1); draw(); });
       box.querySelector('[data-ph2]').onchange = takeAndRead;
       box.querySelector('[data-ph3]').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
-      box.querySelector('[data-lbcan]').onclick = () => { photos = []; draw(); };
+      box.querySelector('[data-lbcan]').onclick = () => { photos = []; cache.clear(); draw(); };
       box.querySelector('[data-lbgo]').onclick = read;
       return;
     }
@@ -1338,13 +1338,14 @@ function labelReader(m, lines, plan, onFill, cid) {
       ${added.length ? `<div class="lbx2"><b class="g">Added to the order</b>${added.map(x => `<div class="lbu"><span><b>${esc(item(x.add)?.name)}</b> · ${qf(x.packets)} packets · ${qf(x.kg)} kg · ${money(x.total)}${normName(x.name) !== normName(item(x.add)?.name) ? `<span class="lbwhy">label “${esc(x.name)}”${x.learnt ? ' · 🧠 learnt before' : x.why ? ' · ' + esc(x.why) : ''}</span>` : ''}</span><button class="link" data-addu="${x.i}">undo</button></div>`).join('')}</div>` : ''}
       ${dupes.length ? `<div class="lbx2"><b>Looks like the same label twice – counted once:</b>${dupes.map(x => `<div class="lbu"><span>${esc(x.name)} · ${qf(x.packets)} packets · ${qf(x.kg)} kg</span><button class="link" data-both="${x.i}">count both</button></div>`).join('')}</div>` : ''}
       ${ignored.length ? `<div class="muted lbig">Skipped ${ignored.length} label${ignored.length === 1 ? '' : 's'} (crossed out or single packet labels)</div>` : ''}
-      <div class="lbf"><button class="mbtn ghost" data-lbagain>Start again</button><button class="mbtn go" data-lbfill>Fill in these figures</button></div>`;
+      <div class="lbf"><label class="lbadd">📷 + another sheet<input type="file" accept="image/*" capture="environment" hidden data-ph4></label><button class="mbtn ghost" data-lbagain>Start again</button><button class="mbtn go" data-lbfill>Fill in these figures</button></div>`;
     box.querySelectorAll('[data-to]').forEach(sel => sel.onchange = () => { const x = result[sel.dataset.to];
       if (sel.value.startsWith('add:')) x.add = Number(sel.value.slice(4)); else x.to = sel.value; draw(); });
     box.querySelectorAll('[data-addu]').forEach(b => b.onclick = () => { delete result[b.dataset.addu].add; draw(); });
     box.querySelectorAll('[data-unm]').forEach(b => b.onclick = () => { const x = result[b.dataset.unm]; x.to = ''; x.learnt = false; x.why = ''; draw(); });
     box.querySelectorAll('[data-both]').forEach(b => b.onclick = () => { const x = result[b.dataset.both]; x.dupe = false; x.use = true; draw(); });
-    box.querySelector('[data-lbagain]').onclick = () => { result = null; photos = []; draw(); };
+    box.querySelector('[data-lbagain]').onclick = () => { result = null; photos = []; cache.clear(); draw(); };
+    box.querySelector('[data-ph4]').onchange = takeAndRead;
     box.querySelector('[data-lbfill]').onclick = () => {
       const learn = used.filter(x => x.to || x.add).map(x => { const t = T.find(z => z.key === x.to); const id = x.add || (t ? lines[t.ix]?.newItem : null);
         return id && normName(x.name) !== normName(t ? t.name : item(id)?.name) ? { label: x.name, item_id: id, how: t?.how || '' } : null; }).filter(Boolean);
@@ -1365,37 +1366,59 @@ function labelReader(m, lines, plan, onFill, cid) {
       onFill(); toast('Figures filled in – check them, then Save or Done');
     };
   };
-  const addFiles = files => { files = Array.from(files || []); return safe(async () => { for (const f of files) photos.push(await shrinkPhoto(f)); result = null; draw(); }); };
+  const addFiles = files => { files = Array.from(files || []); return safe(async () => { for (const f of files) photos.push(await shrinkPhoto(f)); if (result) toast('Reading the new sheet…'); else draw(); }); };
+  // each photo is read on its own (in parallel) and remembered, so adding a sheet only reads the new one
+  const cache = new Map();   // photo -> labels read from it
+  let busyRead = false, readAgain = false;
+  const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r({ error: { message: 'timed out' } }), ms))]);
   const read = () => safe(async () => {
     if (!photos.length) throw new Error('Add a photo first');
-    const go = box.querySelector('[data-lbgo]'); go.disabled = true; go.textContent = 'Reading…';
+    if (busyRead) { readAgain = true; return; }
+    busyRead = true;
+    const goBtn = () => box.querySelector('[data-lbgo]');
+    const label = t => { const g = goBtn(); if (g) { g.disabled = true; g.textContent = t; } };
     try {
       const T = targets();
-      // one try, one quiet retry – if it still can't, close the reader and let them type the figures
-      let data, why = '';
-      for (let tryNo = 1; tryNo <= 2 && !data; tryNo++) {
-        if (tryNo > 1 && go.isConnected) go.textContent = 'Reading… (second try)';
-        const onO = new Set(lines.filter(l => !l.mode).map(l => l.newItem)), pL = ['beef', 'chicken'].filter(L => lines.some(l => !l.mode && listOf(l.newItem) === L));
-        const extra = [...pL.flatMap(L => appItems(L).filter(i => forCust(i, cid))), ...appItems('plain').filter(i => !i.packs_for)].filter(i => !onO.has(i.id)).map(i => ({ name: i.name, item_id: i.id }));
-        const res = await sb.functions.invoke('labels', { body: { images: photos, expect: T.map(t => ({ name: t.name, item_id: t.item_id, how: t.how })), extra } });
-        if (res.error) { let msg = res.error.message; try { msg = (await res.error.context.json()).error || msg; } catch {}
-          if (!/failed to send|fetch|timed? ?out/i.test(msg)) { why = msg; break; } why = 'no answer'; }
-        else if (res.data?.busy) why = res.data.error || 'busy';
-        else if (res.data?.error) { why = res.data.error; break; }
-        else data = res.data;
-      }
-      if (!data) { photos = []; result = null; draw();
+      const onO = new Set(lines.filter(l => !l.mode).map(l => l.newItem)), pL = ['beef', 'chicken'].filter(L => lines.some(l => !l.mode && listOf(l.newItem) === L));
+      const extra = [...pL.flatMap(L => appItems(L).filter(i => forCust(i, cid))), ...appItems('plain').filter(i => !i.packs_for)].filter(i => !onO.has(i.id)).map(i => ({ name: i.name, item_id: i.id }));
+      const expect = T.map(t => ({ name: t.name, item_id: t.item_id, how: t.how }));
+      const todo = photos.filter(p => !cache.has(p));
+      let doneN = 0, why = '';
+      label(`Reading ${todo.length} photo${todo.length === 1 ? '' : 's'}…`);
+      // one photo: one try + one quiet retry
+      const one = async p => {
+        for (let tryNo = 1; tryNo <= 2; tryNo++) {
+          const res = await withTimeout(sb.functions.invoke('labels', { body: { images: [p], expect, extra } }), 150000);
+          if (res.error) { let msg = res.error.message; try { msg = (await res.error.context.json()).error || msg; } catch {}
+            if (!/failed to send|fetch|timed? ?out|network/i.test(msg)) { why = msg; break; } why = 'no answer'; }
+          else if (res.data?.busy) why = res.data.error || 'busy';
+          else if (res.data?.error) { why = res.data.error; break; }
+          else { cache.set(p, res.data.labels || []); break; }
+        }
+        doneN++; if (todo.length > 1) label(`Reading… ${doneN} of ${todo.length} done`);
+      };
+      await Promise.all(todo.map(one));
+      const failed = todo.filter(p => !cache.has(p));
+      if (failed.length && failed.length === photos.length) { photos = []; cache.clear(); result = null; draw();
         throw new Error(/key|sign in|only processing/i.test(why) ? why : 'The photo reader could not read the labels this time – please fill the figures in by hand'); }
+      if (failed.length) { photos = photos.filter(p => !failed.includes(p)); toast(`${failed.length} photo${failed.length > 1 ? 's' : ''} could not be read – take ${failed.length > 1 ? 'them' : 'it'} again or fill in by hand`); }
+      // build the list from every photo read so far, keeping what was already chosen by hand
+      const before = new Map((result || []).map(x => [x.key, x]));
       const seen = new Set();
-      result = (data.labels || []).map((x, i) => {
+      result = photos.filter(p => cache.has(p)).flatMap((p, pi) => (cache.get(p) || []).map((x, k) => ({ ...x, photo: pi, key: p.length + ':' + p.slice(2000, 2060) + '#' + k }))).map((x, i) => {
         const use = (x.kind === 'subtotal' || x.kind === 'handwritten') && !x.crossed_out && x.kg != null;
         const sig = [normName(x.name), x.packets, x.kg, x.total].join('|');
         const dupe = use && seen.has(sig); if (use) seen.add(sig);
         const to = use ? findTarget(x, T) : '';
-        return { ...x, i, use: use && !dupe, dupe, to, add: use && !to && x.add_item_id ? x.add_item_id : undefined, auto: !!(use && (x.why || x.learnt)) };
+        const r = { ...x, i, use: use && !dupe, dupe, to, add: use && !to && x.add_item_id ? x.add_item_id : undefined };
+        const b = before.get(x.key); if (b) Object.assign(r, { use: b.use, dupe: b.dupe, to: b.to, add: b.add, learnt: b.learnt, why: b.why });
+        return r;
       });
       draw();
-    } finally { if (go.isConnected) { go.disabled = false; go.textContent = 'Read labels'; } }
+    } finally {
+      busyRead = false; const g = goBtn(); if (g) { g.disabled = false; g.textContent = 'Read labels'; }
+      if ((readAgain || result) && photos.some(p => !cache.has(p))) { readAgain = false; read(); } readAgain = false;
+    }
   });
   // a photo straight from the camera is read at once; more sheets can be added after
   const takeAndRead = e => { const f = e.target.files; addFiles(f).then(() => { if (photos.length) read(); }); e.target.value = ''; };
