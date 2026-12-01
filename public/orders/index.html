@@ -846,10 +846,18 @@ const PKD2 = (L, kind) => items.find(i => i.packs_for === L && (i.packs_kind || 
 const PKD = L => PKD2(L, null);
 // chicken packing items are whole birds or butchered (different fees): each kind has its own Packaged line
 const KIND = { whole: 'Whole birds', butchered: 'Butchered' };
-const ckind = id => listOf(id) === 'chicken' ? (item(id)?.chicken_kind || null) : null;
+const wholePer = id => Number(item(id)?.uses?.bird) || 0;   // whole birds in one pack (Settings → chicken pack)
+const ckind = id => listOf(id) === 'chicken' ? (wholePer(id) > 0 ? 'whole' : 'butchered') : null;
 const pkdOf = id => { const L = listOf(id); return L === 'beef' || L === 'chicken' ? PKD2(L, ckind(id)) || PKD2(L, null) : null; };
-const kindSplit = (ls, pk, kg) => ['whole', 'butchered'].map(k => { const g = ls.filter(l => listOf(l.newItem ?? l.item_id) === 'chicken' && ckind(l.newItem ?? l.item_id) === k);
-  return g.length ? [k, g.reduce((a, l) => a + (Number(pk(l)) || 0), 0), g.reduce((a, l) => a + (Number(kg(l)) || 0), 0)] : null; }).filter(Boolean);
+// chickens per kind: whole = packs × whole birds per pack; butchered = chickens on the order – whole (kg = that kind's packing lines)
+const kindSplit = (ls, pk, kg, birds) => { const id = l => l.newItem ?? l.item_id, ch = ls.filter(l => listOf(id(l)) === 'chicken');
+  if (!ch.length) return [];
+  const wl = ch.filter(l => wholePer(id(l)) > 0), bl = ch.filter(l => !(wholePer(id(l)) > 0)), sum = (L, f) => L.reduce((a, l) => a + (Number(f(l)) || 0), 0);
+  const whole = sum(wl, l => (Number(pk(l)) || 0) * wholePer(id(l)));
+  const out = [];
+  if (wl.length) out.push(['whole', whole, sum(wl, kg)]);
+  if (bl.length) out.push(['butchered', isNum(birds) && Number(birds) ? Math.max(0, Number(birds) - whole) : null, sum(bl, kg)]);
+  return out; };
 // packing items can belong to some customers only (empty = every customer)
 const forCust = (i, cid) => !i.customer_ids?.length || (cid != null && i.customer_ids.map(Number).includes(Number(cid)));
 const custsTxt = i => !i.customer_ids?.length ? 'Every customer' : i.customer_ids.map(id => cust(Number(id))?.name || '?').join(', ');
@@ -1159,8 +1167,8 @@ async function procScreen() {
       <div class="pflags">${!o.seen_at ? '<span class="tg tg-new">new</span>' : ''}${o.prep_date < today ? `<span class="tg tg-late">late · ${ukDate(o.prep_date)}</span>` : ''}${o.birds ? `<span class="pbird">🐔 ${qf(o.birds)} chickens</span>` : ''}${w ? `<span class="pcw">${w}/${live.length} weighed</span>` : ''}${o.ready_at ? '<span class="tg tg-rdy">📣 ready for delivery</span>' : ''}</div>
       <div class="pcl">${(() => { const row = l => `<div class="${l.qty_sent != null || l.packs_made != null ? 'ok' : ''}"><span>${l.qty_sent != null || l.packs_made != null ? '✓ ' : ''}${esc(item(l.item_id)?.name)}</span><b>${qf(l.qty_ordered)} ${U(l.unit)}</b></div>`;
         return live.filter(l => !isPack(l.item_id)).map(row).join('') + ['beef', 'chicken'].map(L => { const g = live.filter(l => listOf(l.item_id) === L); if (!g.length) return '';
-          const ks = L === 'chicken' ? kindSplit(g, l => l.qty_ordered, () => 0) : [];
-          return `<div class="pgh"><span>📦 ${esc(PKD(L)?.name || LISTS[L])}${ks.length ? `<small> · ${ks.map(([k, n]) => `${KIND[k].toLowerCase()} ${qf(n)}`).join(' · ')}</small>` : ''}</span><b>${qf(g.reduce((a, l) => a + (Number(l.qty_ordered) || 0), 0))} packets</b></div>` + g.map(row).join(''); }).join(''); })()}</div>${o.notes ? `<div class="pcnote">${esc(o.notes)}</div>` : ''}</button>`;
+          const ks = L === 'chicken' ? kindSplit(g, l => l.qty_ordered, () => 0, o.birds) : [];
+          return `<div class="pgh"><span>📦 ${esc(PKD(L)?.name || LISTS[L])}${ks.length ? `<small> · ${ks.map(([k, n]) => `${k === 'whole' ? 'whole' : 'cut up'} ${n == null ? '?' : qf(n)}`).join(' · ')}</small>` : ''}</span><b>${qf(g.reduce((a, l) => a + (Number(l.qty_ordered) || 0), 0))} packets</b></div>` + g.map(row).join(''); }).join(''); })()}</div>${o.notes ? `<div class="pcnote">${esc(o.notes)}</div>` : ''}</button>`;
   };
   const taskRow = t => `<div class="ptask ${t.done ? 'done' : ''}"><button class="tick" data-t="${t.id}" data-dn="${t.done ? 1 : 0}" aria-label="${t.done ? 'Untick' : 'Tick'}"><span class="cbx">${t.done ? '✓' : ''}</span></button>
       <span class="ttx" data-seen="${!t.seen_at && !t.done ? t.id : ''}">${esc(t.text)}${!t.seen_at && !t.done ? ' <span class="tg tg-new">new</span>' : ''}${t.due_date < today ? ` · <b class="late-t">${ukDate(t.due_date)}</b>` : ''}</span></div>`;
@@ -1497,7 +1505,7 @@ async function openWeigh(o) {
       const P = m.querySelector(`[data-psp="${L}"]`); if (!P) return;
       P.textContent = qf(n(g.reduce((a, l) => a + (Number(l.pm) || 0), 0))) + ' pk'; m.querySelector(`[data-psk="${L}"]`).textContent = qf(n(g.reduce((a, l) => a + (isNum(l.w) ? Number(l.w) : 0), 0))) + ' kg';
       const rv = g.reduce((a, l) => a + (isNum(l.rv) ? Number(l.rv) : 0), 0); m.querySelector(`[data-psr="${L}"]`).textContent = rv ? money(rv) : '';
-      const kk = L === 'chicken' && m.querySelector('[data-pkk]'); if (kk) kk.innerHTML = kindSplit(g, l => l.pm, l => isNum(l.w) ? l.w : 0).map(([k, pk, kg]) => `<span><b>${KIND[k]}</b> ${qf(pk)} pk · ${qf(n(kg))} kg</span>`).join(''); });
+      const kk = L === 'chicken' && m.querySelector('[data-pkk]'); if (kk) kk.innerHTML = kindSplit(g, l => l.pm, l => isNum(l.w) ? l.w : 0, o.birds).map(([k, pk, kg]) => `<span><b>${KIND[k]}</b> ${pk == null ? '?' : qf(pk)} chickens · ${qf(n(kg))} kg</span>`).join(''); });
     const pkt = m.querySelector('[data-pkt]');
     if (pkt) pkt.innerHTML = `<span class="sech">Packing weights</span>${hasBeef ? `<span>Beef packing <b>${qf(b)} kg</b></span>` : ''}${hasChick ? `<span>Chicken packing <b>${qf(c)} kg</b></span>` : ''}`;
     if (hasChick) { const bc = m.querySelector('[data-wbc]'); bc.classList.remove('hide');
@@ -1776,20 +1784,22 @@ async function invOpen(o) {
   const kgOf = l => l.qty_net != null ? Number(l.qty_net) : null;
   const r3 = v => Math.round(v * 1000) / 1000;
   const sumKg = f => r3(live.filter(f).reduce((a, l) => a + (kgOf(l) || 0), 0));
-  const kinds = kindSplit(live, l => l.packs_made, l => kgOf(l));
-  const figs = [['Beef packing', sumKg(l => listOf(l.item_id) === 'beef')], ...(kinds.length ? kinds.map(([k, n, w]) => [`${KIND[k]} · ${qf(n)} packets`, r3(w)]) : []), ['Chicken packing', kinds.length ? 0 : sumKg(l => listOf(l.item_id) === 'chicken')],
+  const kinds = kindSplit(live, l => l.packs_made, l => kgOf(l), o.birds);
+  const figs = [['Beef packing', sumKg(l => listOf(l.item_id) === 'beef')], ...(kinds.length ? kinds.map(([k, n, w]) => [`${KIND[k]} · ${n == null ? '? chickens' : qf(n) + ' chickens'}`, r3(w)]) : []), ['Chicken packing', kinds.length ? 0 : sumKg(l => listOf(l.item_id) === 'chicken')],
  [`Chickens${o.birds ? ` (${qf(o.birds)})` : ''} weighed`, o.bird_kg != null ? Number(o.bird_kg) : 0]].filter(([, v]) => v);
   const pkdLines = () => { const G = new Map(); live.forEach(l => { const p = pkdOf(l.item_id); if (!p) return; if (!G.has(p.id)) G.set(p.id, []); G.get(p.id).push(l); });
     return [...G.entries()].map(([pid, g]) => { const it = item(pid);
     const packets = g.reduce((a, l) => a + (Number(l.packs_made) || 0), 0), kg = r3(g.reduce((a, l) => a + (kgOf(l) || 0), 0));
-    const r = pl.get(it.id), per = r?.per || (kg ? 'kg' : 'pack'), qty = per === 'kg' ? kg : packets;
+    const ck = it.packs_kind ? kinds.find(x => x[0] === it.packs_kind) : null;   // whole birds / butchered: charged per chicken (or per kg)
+    const r = pl.get(it.id), per = r?.per || (ck ? 'unit' : kg ? 'kg' : 'pack'), qty = per === 'kg' ? kg : ck ? ck[1] : packets;
     return { item_id: it.id, description: it.name, qty: qty ? qf(qty) : '', unit: per, price: r ? qf(r.price) : '', kind: 'line' }; }); };
   const resaleOf = L => live.filter(l => listOf(l.item_id) === L).reduce((a, l) => a + (rsl[l.id] != null ? Number(rsl[l.id]) : 0), 0);
   // what was sent, shown small under each invoice line: packets / units, kg, resale (a Packaged line = its whole packing group)
   const sentNote = id => { const L = item(id)?.packs_for, ls = live.filter(l => L ? pkdOf(l.item_id)?.id === id : l.item_id === id); if (!ls.length) return '';
     const pk = ls.reduce((a, l) => a + (Number(l.packs_made) || (l.sent_unit && l.sent_unit !== 'kg' ? Number(l.qty_sent) || 0 : 0)), 0);
     const kg = r3(ls.reduce((a, l) => a + (l.sent_unit === 'kg' ? kgOf(l) || 0 : 0), 0)), rv = ls.reduce((a, l) => a + (rsl[l.id] != null ? Number(rsl[l.id]) : 0), 0);
-    const bits = [pk ? `${qf(pk)} ${ls.some(l => l.packs_made != null) ? 'packets' : 'units'}` : '', kg ? `${qf(kg)} kg` : '', rv ? `resale ${money(rv)}` : ''].filter(Boolean);
+    const ck = item(id)?.packs_kind ? kinds.find(x => x[0] === item(id).packs_kind) : null;
+    const bits = [ck ? (ck[1] == null ? 'chickens: enter how many on the order' : `${qf(ck[1])} chickens${ck[0] === 'butchered' && o.birds ? ` (of ${qf(o.birds)})` : ''}`) : '', pk ? `${qf(pk)} ${ls.some(l => l.packs_made != null) ? 'packets' : 'units'}` : '', kg ? `${qf(kg)} kg` : '', rv ? `resale ${money(rv)}` : ''].filter(Boolean);
     return bits.length ? `<div class="isent">sent: ${bits.join(' · ')}</div>` : ''; };
   const fromOrder = () => [...pkdLines(), ...live.map(l => {
     const r = pl.get(l.item_id), per = r?.per || (listOf(l.item_id) === 'chicken' ? 'pack' : 'kg');
@@ -2656,7 +2666,7 @@ async function setupScreen() {
   const usesTxt = i => { const u = i.uses || {}; const b = Object.entries(u).filter(([, v]) => isNum(v) && Number(v)); return b.length ? b.map(([k, v]) => `${qf(v)} ${k === 'bird' ? 'whole bird' : k}`).join(' + ') : '<span class="muted">not counted</span>'; };
   const its = appItems(SET.tab);
   const custRows = customers.filter(c => !c.orphaned && c.active !== false).sort((x, y) => x.name.localeCompare(y.name));
-  const itRow = i => `<tr><td><b>${esc(i.name)}</b>${SET.tab !== 'plain' ? ` <button class="chip ccust" data-ic="${i.id}">👥 ${esc(custsTxt(i))}</button>` : ''}${SET.tab === 'chicken' ? ` <button class="chip ccust ${i.chicken_kind === 'whole' ? 'kw' : ''}" data-ck="${i.id}" title="Charged as whole birds or butchered – click to switch">🐔 ${i.chicken_kind ? KIND[i.chicken_kind] : 'not set'}</button>` : ''}${SET.tab === 'chicken' ? `<div class="muted" style="font-size:13px">per pack: ${usesTxt(i)}</div>` : ''}</td>
+  const itRow = i => `<tr><td><b>${esc(i.name)}</b>${SET.tab !== 'plain' ? ` <button class="chip ccust" data-ic="${i.id}">👥 ${esc(custsTxt(i))}</button>` : ''}${SET.tab === 'chicken' ? `<div class="muted" style="font-size:13px">per pack: ${usesTxt(i)}</div>` : ''}</td>
         <td style="text-align:right;white-space:nowrap"><button class="link" data-ie="${i.id}">Edit</button> &nbsp; <button class="link" data-ix="${i.id}" style="color:#e5484d">Remove</button></td></tr>`;
   V().innerHTML = `
     <div class="card" data-ss="items"><h2>Items</h2>
@@ -2702,8 +2712,6 @@ async function setupScreen() {
     const row = await q(sb.from('ord_items').insert({ name: n, list: SET.tab, position: appItems(SET.tab).length }).select().single());
     toast('Added'); if (SET.tab === 'chicken') { await loadLists(); chickenItemModal(row.id); } setupScreen(); });
   $('#s-iadd').onclick = addItem; $('#s-inew').onkeydown = e => { if (e.key === 'Enter') addItem(); };
-  document.querySelectorAll('[data-ck]').forEach(b => b.onclick = () => safe(async () => { const it = item(Number(b.dataset.ck)), nk = it.chicken_kind === 'whole' ? 'butchered' : 'whole';
-    await q(sb.rpc('ord_set_chicken_kind', { p_item: it.id, p_kind: nk })); it.chicken_kind = nk; toast(`${it.name}: ${KIND[nk]}`); setupScreen(); }));
   document.querySelectorAll('[data-ic]').forEach(b => b.onclick = () => { const it = item(Number(b.dataset.ic));
     rPickMany(`Which customers get “${it.name}”?`, customers.filter(c => !c.orphaned && c.active !== false && !c.is_test), (it.customer_ids || []).map(Number),
       ids => safe(async () => { await q(sb.rpc('ord_set_item_customers', { p_item: it.id, p_customers: ids })); it.customer_ids = ids.length ? ids : null; toast(ids.length ? 'Saved' : 'Saved – every customer'); setupScreen(); }), 'Every customer'); });
