@@ -1381,7 +1381,7 @@ function labelReader(m, lines, plan, onFill, cid) {
     box.querySelector('[data-lbfill]').onclick = () => {
       // remember only what a person chose, or the reader's own thinking for an item already on the order – never its own guesses to ADD an item (that taught it mistakes)
       const learn = used.filter(x => x.manual || (x.to && !x.learnt)).map(x => { const t = T.find(z => z.key === x.to); const id = x.add || (t ? lines[t.ix]?.newItem : null);
-        return id && normName(x.name) !== normName(t ? t.name : item(id)?.name) ? { label: x.name, item_id: id, how: t?.how || '' } : null; }).filter(Boolean);
+        return id && normName(x.name) !== normName(t ? t.name : item(id)?.name) ? { label: x.name, item_id: id, how: t?.how || '', customer_id: cid } : null; }).filter(Boolean);
       for (const t of T) {
         const s = sums[t.key]; if (!s) continue; const l = lines[t.ix];
         if (t.j != null) { const r = l.pack[t.j]; r.packed = qf(s.packets); if (s.kgN) r.kg = qf(r3(s.kg)); if (s.total) r.rp = qf(r2(s.total)); }
@@ -1438,7 +1438,7 @@ function labelReader(m, lines, plan, onFill, cid) {
     const one = async p => {
       let why = '';
       for (let tryNo = 1; tryNo <= 2 && !cache.has(p); tryNo++) {
-        const res = await withTimeout(sb.functions.invoke('labels', { body: { images: [p], expect, extra } }), 150000);
+        const res = await withTimeout(sb.functions.invoke('labels', { body: { images: [p], expect, extra, customer_id: cid } }), 150000);
         if (res.error) { let msg = res.error.message; try { msg = (await res.error.context.json()).error || msg; } catch {}
           why = msg; if (!/failed to send|fetch|timed? ?out|network/i.test(msg)) break; }
         else if (res.data?.busy) why = res.data.error || 'busy';

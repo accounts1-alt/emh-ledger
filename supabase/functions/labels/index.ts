@@ -40,12 +40,13 @@ Read digits carefully; never guess a number you cannot read – use null instead
 
 // step 2: match label names to items by thinking (no photos – quick even with more thinking)
 const MATCH_PROMPT = (labels: { i: number; name: string }[], expect: string[], extra: string[], memory: string[], notes: string) => `You work in a kosher butcher's packing room. Labels were read off packed meat; each label names a product, sometimes abbreviated, misspelt, handwritten, in another word order, with a pack size, or using the shop's own nickname.
-For each label decide which item it is. Think like an experienced butcher: "Mince" = "Minced Beef", "Shnitzel"/"Schnitzel", "Legs x4" = "Chicken Legs (4)", plural/singular, "Top Rib Cubed" vs "Cubed Top Rib" are the same; but different cuts are different (Minced Beef ≠ Minced Steak, Flank ≠ Top Rib).
+For each label decide which item it is. Think like an experienced butcher: "Mince" = "Minced Beef", "Shnitzel"/"Schnitzel"/"Chicken Schnitzel" = the schnitzel on the order, "Legs x4" = "Chicken Legs (4)", "1/4's" = quarters, plural/singular, spelling differences, extra words like "Thin", "Value Pack", or a pack size in brackets do not make it a different product, "Top Rib Cubed" vs "Cubed Top Rib" are the same; but different cuts are different (Minced Beef ≠ Minced Steak, Flank ≠ Top Rib, Skin On ≠ Skin Off).
+The labels come from packing THIS order, so almost every label is one of the ORDER ITEMS – look there first and pick the closest one.
 1) If it is one of the ORDER ITEMS, put that text exactly in "match".
 2) Otherwise, if it is one of the OTHER ITEMS (products not on this order), put that text exactly in "add_item".
 3) If you are not reasonably sure, leave both "". Never force a match.
 Give a very short "why".
-${notes ? `Things this shop told you:\n${notes}\n` : ''}${memory.length ? `Matches people confirmed before (label → item):\n${memory.join('\n')}\n` : ''}
+${notes ? `Things this shop told you:\n${notes}\n` : ''}${memory.length ? `Matches people confirmed before, possibly for other customers (label → item) – use as hints only:\n${memory.join('\n')}\n` : ''}
 ORDER ITEMS: ${expect.map(e => JSON.stringify(e)).join(', ') || '(none)'}
 OTHER ITEMS: ${extra.map(e => JSON.stringify(e)).join(', ') || '(none)'}
 LABELS: ${labels.map(l => `${l.i}: ${JSON.stringify(l.name)}`).join('\n')}`;
@@ -93,6 +94,7 @@ Deno.serve(async req => {
     const expT: Tg[] = (Array.isArray(b.expect) ? b.expect : []).map(tg).filter(Boolean).slice(0, 200) as Tg[];
     const extT: Tg[] = (Array.isArray(b.extra) ? b.extra : []).map(tg).filter(Boolean).slice(0, 400) as Tg[];
     const expect = expT.map(t => t.name);
+    const cid = Number(b.customer_id) || null;
     if (!images.length) throw new Fail('Take at least one photo');
     if (images.length > 12) throw new Fail('At most 12 photos at a time');
 
@@ -145,20 +147,17 @@ Deno.serve(async req => {
     labels.forEach((l: any) => { if (l.match && !expect.includes(l.match)) l.match = ''; });
 
     // 2a) what was learnt before: the label text people already matched by hand
-    const { data: mem } = await db.from('ord_label_memory').select('label_norm, label_text, item_id, how, uses').order('uses', { ascending: false }).limit(2000);
+    const { data: mem } = await db.from('ord_label_memory').select('label_norm, label_text, item_id, how, uses, customer_id').order('uses', { ascending: false }).limit(2000);
     const { data: itemRows } = await db.from('ord_items').select('id, name');
     const iname = new Map((itemRows ?? []).map(i => [i.id, i.name]));
     for (const l of labels) {
       if (!usable(l)) continue;
-      const hits = (mem ?? []).filter(m => m.label_norm === norm(l.name));
-      // an item that is ON this order always wins over one that would have to be added
-      let done = false;
+      // used straight away only for an item already ON this order, and this customer's (or a general) match first;
+      // anything else – another customer's habit, or adding an item – goes to the thinking step as a hint
+      const hits = (mem ?? []).filter(m => m.label_norm === norm(l.name)).sort((a, b) => (b.customer_id === cid ? 1 : 0) - (a.customer_id === cid ? 1 : 0));
       for (const h of hits) {
         const t = expT.find(x => x.item_id === h.item_id && (x.how || '') === (h.how || '')) || expT.find(x => x.item_id === h.item_id);
-        if (t) { l.match = t.name; l.add_item_id = null; l.learnt = true; l.why = 'learnt before'; done = true; break; }
-      }
-      if (!done && !l.match) for (const h of hits) {
-        if (extT.some(x => x.item_id === h.item_id)) { l.add_item_id = h.item_id; l.learnt = true; l.why = 'learnt before'; break; }
+        if (t) { l.match = t.name; l.add_item_id = null; l.learnt = true; l.why = 'learnt before'; break; }
       }
     }
     // 2b) the rest: think it through (text only)
