@@ -1339,7 +1339,7 @@ function labelReader(m, lines, plan, onFill, cid) {
       return;
     }
     const T = targets(), used = result.filter(x => x.use), sums = {};
-    used.forEach(x => { if (!x.to) return; const s = sums[x.to] ||= { packets: 0, kg: 0, total: 0, n: 0 }; s.packets += x.packets || 0; s.kg += x.kg || 0; s.total += x.total || 0; s.n++; });
+    used.forEach(x => { if (!x.to) return; const s = sums[x.to] ||= { packets: 0, kg: 0, total: 0, n: 0, kgN: 0 }; s.packets += x.packets || 0; s.kg += x.kg || 0; if (x.kg != null) s.kgN++; s.total += x.total || 0; s.n++; });
     const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
     const rows = T.map(t => {
       const s = sums[t.key];
@@ -1350,8 +1350,8 @@ function labelReader(m, lines, plan, onFill, cid) {
       const from = used.filter(x => x.to === t.key && normName(x.name) !== normName(t.name));
       return `<tr class="${cOk && pOk !== false ? 'ok' : 'bad'}"><td>${esc(t.name)}${s.n > 1 ? ` <span class="muted">(${s.n} labels added up)</span>` : ''}${from.map(x => `<div class="lbwhy">label “${esc(x.name)}”${x.learnt ? ' · 🧠 learnt before' : x.why ? ' · ' + esc(x.why) : ''} <button class="link" data-unm="${x.i}">not this</button></div>`).join('')}</td>
         <td class="num ${cOk ? 'g' : 'r'}">${qf(s.packets)}${t.want != null && t.wantU !== 'kg' ? ` <span class="muted">of ${qf(t.want)}</span>` : ''}</td>
-        <td class="num">${qf(r3(s.kg))} kg${t.want != null && t.wantU === 'kg' ? ` <span class="muted">of ${qf(t.want)}</span>` : ''}</td>
-        <td class="num">${money(r2(s.total))}</td>
+        <td class="num">${s.kgN ? `${qf(r3(s.kg))} kg` : '<span class="muted">no weight</span>'}${t.want != null && t.wantU === 'kg' ? ` <span class="muted">of ${qf(t.want)}</span>` : ''}</td>
+        <td class="num">${s.total ? money(r2(s.total)) : '<span class="muted">—</span>'}</td>
         <td class="num ${pOk === false ? 'r' : pOk ? 'g' : ''}">${t.plan?.per === 'pack' ? (s.packets ? money(r2(s.total / s.packets)) + '/pack' : '') : ppk != null ? money(ppk) + '/kg' : ''}${t.plan ? `<div class="muted">should be ${money(t.plan.price)}/${t.plan.per}</div>` : ''}</td></tr>`;
     }).join('');
     const extra = used.filter(x => !x.to && !x.add), added = used.filter(x => x.add);
@@ -1369,7 +1369,7 @@ function labelReader(m, lines, plan, onFill, cid) {
       ${ignored.length ? `<div class="muted lbig">Skipped ${ignored.length} label${ignored.length === 1 ? '' : 's'} (crossed out or single packet labels)</div>` : ''}
       <div class="lbf"><button class="mbtn ghost" data-lbagain>Start again</button><button class="mbtn go" data-lbfill>Fill in these figures</button></div>`;
     box.querySelectorAll('[data-to]').forEach(sel => sel.onchange = () => { const x = result[sel.dataset.to];
-      if (sel.value.startsWith('add:')) x.add = Number(sel.value.slice(4)); else x.to = sel.value; draw(); });
+      if (sel.value.startsWith('add:')) x.add = Number(sel.value.slice(4)); else x.to = sel.value; x.manual = true; x.learnt = false; x.why = ''; draw(); });
     box.querySelectorAll('[data-addu]').forEach(b => b.onclick = () => { delete result[b.dataset.addu].add; draw(); });
     box.querySelectorAll('[data-unm]').forEach(b => b.onclick = () => { const x = result[b.dataset.unm]; x.to = ''; x.learnt = false; x.why = ''; draw(); });
     box.querySelectorAll('[data-both]').forEach(b => b.onclick = () => { const x = result[b.dataset.both]; x.dupe = false; x.use = true; draw(); });
@@ -1379,17 +1379,18 @@ function labelReader(m, lines, plan, onFill, cid) {
     box.querySelectorAll('[data-rmph]').forEach(b => b.onclick = () => { photos.splice(+b.dataset.rmph, 1); rebuild(); });
     box.querySelectorAll('[data-retry]').forEach(b => b.onclick = () => { st.delete(photos[+b.dataset.retry]); read(); });
     box.querySelector('[data-lbfill]').onclick = () => {
-      const learn = used.filter(x => x.to || x.add).map(x => { const t = T.find(z => z.key === x.to); const id = x.add || (t ? lines[t.ix]?.newItem : null);
+      // remember only what a person chose, or the reader's own thinking for an item already on the order – never its own guesses to ADD an item (that taught it mistakes)
+      const learn = used.filter(x => x.manual || (x.to && !x.learnt)).map(x => { const t = T.find(z => z.key === x.to); const id = x.add || (t ? lines[t.ix]?.newItem : null);
         return id && normName(x.name) !== normName(t ? t.name : item(id)?.name) ? { label: x.name, item_id: id, how: t?.how || '' } : null; }).filter(Boolean);
       for (const t of T) {
         const s = sums[t.key]; if (!s) continue; const l = lines[t.ix];
-        if (t.j != null) { const r = l.pack[t.j]; r.packed = qf(s.packets); r.kg = qf(r3(s.kg)); r.rp = qf(r2(s.total)); }
-        else { l.w = qf(r3(s.kg)); l.t = '0'; l.pm = qf(s.packets); l.rv = qf(r2(s.total)); }
+        if (t.j != null) { const r = l.pack[t.j]; r.packed = qf(s.packets); if (s.kgN) r.kg = qf(r3(s.kg)); if (s.total) r.rp = qf(r2(s.total)); }
+        else { if (s.kgN) { l.w = qf(r3(s.kg)); l.t = '0'; } l.pm = qf(s.packets); if (s.total) l.rv = qf(r2(s.total)); }
       }
       // labels added to the order: one new line per item, figures added up
-      const byItem = new Map(); added.forEach(x => { const a = byItem.get(x.add) || { packets: 0, kg: 0, total: 0 }; a.packets += x.packets || 0; a.kg += x.kg || 0; a.total += x.total || 0; byItem.set(x.add, a); });
+      const byItem = new Map(); added.forEach(x => { const a = byItem.get(x.add) || { packets: 0, kg: 0, total: 0, kgN: 0 }; a.packets += x.packets || 0; a.kg += x.kg || 0; if (x.kg != null) a.kgN++; a.total += x.total || 0; byItem.set(x.add, a); });
       byItem.forEach((a, id) => { const l = lines.find(z => !z.mode && z.added_by_ops && z.newItem === id && !z.id);
-        const v = { w: qf(r3(a.kg)), t: '0', pm: qf(a.packets), rv: a.total ? qf(r2(a.total)) : '' };
+        const v = { w: a.kgN ? qf(r3(a.kg)) : '', t: '0', pm: qf(a.packets), rv: a.total ? qf(r2(a.total)) : '' };
         if (l) Object.assign(l, v); else lines.push({ id: null, item_id: id, newItem: id, added_by_ops: true, mode: null, pack: [], ...v }); });
       added.forEach(x => { const ix = lines.findIndex(z => !z.mode && z.added_by_ops && z.newItem === x.add && !z.id); if (ix >= 0) { x.to = ix + ':'; delete x.add; } });
       // items with a packing list: total kg sent = all its packing lines added up
@@ -1416,7 +1417,7 @@ function labelReader(m, lines, plan, onFill, cid) {
     const T = targets(), before = new Map((result || []).map(x => [x.key, x])), seen = new Set(), okP = photos.filter(p => cache.has(p));
     if (!okP.length) { result = null; draw(); return; }
     result = okP.flatMap((p, pi) => (cache.get(p) || []).map((x, k) => ({ ...x, photo: pi, key: p.length + ':' + p.slice(2000, 2060) + '#' + k }))).map((x, i) => {
-      const use = (x.kind === 'subtotal' || x.kind === 'handwritten') && !x.crossed_out && x.kg != null;
+      const use = (x.kind === 'subtotal' || x.kind === 'handwritten') && !x.crossed_out && (x.kg != null || x.packets != null);   // hand-written count without a weight still counts
       const sig = [normName(x.name), x.packets, x.kg, x.total].join('|');
       const dupe = use && seen.has(sig); if (use) seen.add(sig);
       const to = use ? findTarget(x, T) : '';

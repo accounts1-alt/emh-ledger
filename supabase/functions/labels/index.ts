@@ -151,10 +151,14 @@ Deno.serve(async req => {
     for (const l of labels) {
       if (!usable(l)) continue;
       const hits = (mem ?? []).filter(m => m.label_norm === norm(l.name));
+      // an item that is ON this order always wins over one that would have to be added
+      let done = false;
       for (const h of hits) {
         const t = expT.find(x => x.item_id === h.item_id && (x.how || '') === (h.how || '')) || expT.find(x => x.item_id === h.item_id);
-        if (t) { l.match = t.name; l.add_item_id = null; l.learnt = true; l.why = 'learnt before'; break; }
-        if (!l.match && extT.some(x => x.item_id === h.item_id)) { l.add_item_id = h.item_id; l.learnt = true; l.why = 'learnt before'; break; }
+        if (t) { l.match = t.name; l.add_item_id = null; l.learnt = true; l.why = 'learnt before'; done = true; break; }
+      }
+      if (!done && !l.match) for (const h of hits) {
+        if (extT.some(x => x.item_id === h.item_id)) { l.add_item_id = h.item_id; l.learnt = true; l.why = 'learnt before'; break; }
       }
     }
     // 2b) the rest: think it through (text only)
