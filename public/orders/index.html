@@ -583,6 +583,10 @@
   .nlist { display: grid; max-height: 60vh; overflow: auto; } .nrow { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; border-bottom: 1px solid #eef0f7; background: none; padding: 10px 6px; text-align: left; cursor: pointer; color: #1d2a5b; font-size: 15px; }
   .nrow:hover { background: #f3f5fb; } .nrow small { display: block; color: #8a93ad; font-weight: 600; font-size: 12px; } .nrow:not(.new) b { font-weight: 600; color: #4a5578; }
   .mbtn.rdy { background: #fff3dc; color: #7a5a00; margin-right: auto; } .rdyok { margin-right: auto; align-self: center; font-weight: 800; color: #14a073; font-size: 14px; } .tg.tg-rdy { background: #fff3dc; color: #7a5a00; }
+  .lbt { position: relative; } .lbt .lbb { position: absolute; left: 4px; bottom: 4px; font-style: normal; font-size: 12px; font-weight: 900; padding: 1px 6px; border-radius: 8px; background: #fff; color: #4a5578; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .lbt.s-done .lbb { background: #14a073; color: #fff; } .lbt.s-fail .lbb { background: #e5484d; color: #fff; } .lbt.s-reading img { opacity: .6; } .lbt.s-reading .lbb { animation: lbpulse 1.2s infinite; }
+  @keyframes lbpulse { 50% { opacity: .4; } } .lbt .lbr { position: absolute; left: 4px; top: 4px; font-size: 11px; border: 0; border-radius: 8px; background: #fff; color: #e5484d; font-weight: 800; padding: 1px 6px; cursor: pointer; }
+  .lbp2 { margin: 6px 0 10px; align-items: center; } .lbth { display: contents; } .lbp2 .lbt img { height: 64px; }
   .hide { display: none !important; }
 </style>
 </head>
@@ -1322,16 +1326,16 @@ function labelReader(m, lines, plan, onFill, cid) {
     box.classList.toggle('hide', !photos.length && !result);
     m.querySelector('.mbox').classList.toggle('wide', !!(photos.length || result));
     if (!result) {
-      box.innerHTML = `<div class="lbh"><b>${photos.length} photo${photos.length === 1 ? '' : 's'}</b> <span class="muted">add every subtotal sheet, then read them</span></div>
-        <div class="lbp">${photos.map((p, i) => `<span class="lbt"><img src="data:image/jpeg;base64,${p}" alt=""><button data-rmph="${i}" aria-label="Remove photo">✕</button></span>`).join('')}
-        <label class="lbadd">📷 + photo<input type="file" accept="image/*" capture="environment" hidden data-ph2></label>
+      box.innerHTML = `<div class="lbh"><b>${photos.length} sheet${photos.length === 1 ? '' : 's'}</b> <span class="muted" data-lbst>${statusTxt()}</span></div>
+        <div class="lbp">${thumbs(true)}
+        <label class="lbadd">📷 + sheet<input type="file" accept="image/*" capture="environment" hidden data-ph2></label>
         <label class="lbadd lbgal">+ from gallery<input type="file" accept="image/*" multiple hidden data-ph3></label></div>
-        <div class="lbf"><button class="mbtn ghost" data-lbcan>Cancel</button><button class="mbtn go" data-lbgo>Read labels</button></div>`;
+        <div class="lbf"><button class="mbtn ghost" data-lbcan>Cancel</button>${photos.some(p => st.get(p) === 'fail') ? '<button class="mbtn go" data-lbgo>Try the ⚠ sheets again</button>' : ''}</div>`;
       box.querySelectorAll('[data-rmph]').forEach(b => b.onclick = () => { photos.splice(+b.dataset.rmph, 1); draw(); });
       box.querySelector('[data-ph2]').onchange = takeAndRead;
       box.querySelector('[data-ph3]').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
-      box.querySelector('[data-lbcan]').onclick = () => { photos = []; cache.clear(); draw(); };
-      box.querySelector('[data-lbgo]').onclick = read;
+      box.querySelector('[data-lbcan]').onclick = () => { photos = []; cache.clear(); st.clear(); draw(); };
+      if (box.querySelector('[data-lbgo]')) box.querySelector('[data-lbgo]').onclick = () => { photos.forEach(p => { if (st.get(p) === 'fail') st.delete(p); }); read(); };
       return;
     }
     const T = targets(), used = result.filter(x => x.use), sums = {};
@@ -1356,20 +1360,24 @@ function labelReader(m, lines, plan, onFill, cid) {
     const onOrder = new Set(lines.filter(l => !l.mode).map(l => l.newItem)), packL = ['beef', 'chicken'].filter(L => lines.some(l => !l.mode && listOf(l.newItem) === L));
     const addOpts = packL.map(L => `<optgroup label="Add to the order – ${LISTS[L]}">${appItems(L).filter(i => !onOrder.has(i.id)).map(i => `<option value="add:${i.id}">${esc(i.name)}</option>`).join('')}</optgroup>`).join('');
     const opts = sel => `<option value="">– not on this order –</option>` + T.map(t => `<option value="${t.key}" ${t.key === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
-    box.innerHTML = `<div class="lbh"><b>Labels read</b> <span class="muted">${used.length} subtotal label${used.length === 1 ? '' : 's'} from ${photos.length} photo${photos.length === 1 ? '' : 's'}</span></div>
+    box.innerHTML = `<div class="lbh"><b>Labels read</b> <span class="muted">${used.length} subtotal label${used.length === 1 ? '' : 's'} · <span data-lbst>${statusTxt()}</span></span></div>
+      <div class="lbp lbp2"><span class="lbth">${thumbs(false)}</span><label class="lbadd">📷 + sheet<input type="file" accept="image/*" capture="environment" hidden data-ph4></label><label class="lbadd lbgal">+ from gallery<input type="file" accept="image/*" multiple hidden data-ph5></label></div>
       <table class="lbtab"><thead><tr><th>Item</th><th class="num">Packets</th><th class="num">Weight</th><th class="num">Total</th><th class="num">Price</th></tr></thead><tbody>${rows}</tbody></table>
       ${extra.length ? `<div class="lbx2"><b class="late-t">On the labels but not matched to this order</b>${extra.map(x => `<div class="lbu"><span>${esc(x.name)} · ${qf(x.packets)} packets · ${qf(x.kg)} kg · ${money(x.total)}</span><select data-to="${x.i}">${opts('')}${addOpts}</select></div>`).join('')}</div>` : ''}
       ${added.length ? `<div class="lbx2"><b class="g">Added to the order</b>${added.map(x => `<div class="lbu"><span><b>${esc(item(x.add)?.name)}</b> · ${qf(x.packets)} packets · ${qf(x.kg)} kg · ${money(x.total)}${normName(x.name) !== normName(item(x.add)?.name) ? `<span class="lbwhy">label “${esc(x.name)}”${x.learnt ? ' · 🧠 learnt before' : x.why ? ' · ' + esc(x.why) : ''}</span>` : ''}</span><button class="link" data-addu="${x.i}">undo</button></div>`).join('')}</div>` : ''}
       ${dupes.length ? `<div class="lbx2"><b>Looks like the same label twice – counted once:</b>${dupes.map(x => `<div class="lbu"><span>${esc(x.name)} · ${qf(x.packets)} packets · ${qf(x.kg)} kg</span><button class="link" data-both="${x.i}">count both</button></div>`).join('')}</div>` : ''}
       ${ignored.length ? `<div class="muted lbig">Skipped ${ignored.length} label${ignored.length === 1 ? '' : 's'} (crossed out or single packet labels)</div>` : ''}
-      <div class="lbf"><label class="lbadd">📷 + another sheet<input type="file" accept="image/*" capture="environment" hidden data-ph4></label><button class="mbtn ghost" data-lbagain>Start again</button><button class="mbtn go" data-lbfill>Fill in these figures</button></div>`;
+      <div class="lbf"><button class="mbtn ghost" data-lbagain>Start again</button><button class="mbtn go" data-lbfill>Fill in these figures</button></div>`;
     box.querySelectorAll('[data-to]').forEach(sel => sel.onchange = () => { const x = result[sel.dataset.to];
       if (sel.value.startsWith('add:')) x.add = Number(sel.value.slice(4)); else x.to = sel.value; draw(); });
     box.querySelectorAll('[data-addu]').forEach(b => b.onclick = () => { delete result[b.dataset.addu].add; draw(); });
     box.querySelectorAll('[data-unm]').forEach(b => b.onclick = () => { const x = result[b.dataset.unm]; x.to = ''; x.learnt = false; x.why = ''; draw(); });
     box.querySelectorAll('[data-both]').forEach(b => b.onclick = () => { const x = result[b.dataset.both]; x.dupe = false; x.use = true; draw(); });
-    box.querySelector('[data-lbagain]').onclick = () => { result = null; photos = []; cache.clear(); draw(); };
+    box.querySelector('[data-lbagain]').onclick = () => { result = null; photos = []; cache.clear(); st.clear(); draw(); };
     box.querySelector('[data-ph4]').onchange = takeAndRead;
+    box.querySelector('[data-ph5]').onchange = e => { addFiles(e.target.files); e.target.value = ''; };
+    box.querySelectorAll('[data-rmph]').forEach(b => b.onclick = () => { photos.splice(+b.dataset.rmph, 1); rebuild(); });
+    box.querySelectorAll('[data-retry]').forEach(b => b.onclick = () => { st.delete(photos[+b.dataset.retry]); read(); });
     box.querySelector('[data-lbfill]').onclick = () => {
       const learn = used.filter(x => x.to || x.add).map(x => { const t = T.find(z => z.key === x.to); const id = x.add || (t ? lines[t.ix]?.newItem : null);
         return id && normName(x.name) !== normName(t ? t.name : item(id)?.name) ? { label: x.name, item_id: id, how: t?.how || '' } : null; }).filter(Boolean);
@@ -1390,62 +1398,62 @@ function labelReader(m, lines, plan, onFill, cid) {
       onFill(); toast('Figures filled in – check them, then Save or Done');
     };
   };
-  const addFiles = files => { files = Array.from(files || []); return safe(async () => { for (const f of files) photos.push(await shrinkPhoto(f)); if (result) toast('Reading the new sheet…'); else draw(); }); };
-  // each photo is read on its own (in parallel) and remembered, so adding a sheet only reads the new one
-  const cache = new Map();   // photo -> labels read from it
-  let busyRead = false, readAgain = false;
+  // every sheet added is read straight away (several at once is fine – each is read on its own)
+  const addFiles = files => { files = Array.from(files || []); return safe(async () => { for (const f of files) photos.push(await shrinkPhoto(f)); if (result) paintNew(); else draw(); read(); }); };
+  const paintNew = () => { const strip = box.querySelector('.lbth'); if (strip) { strip.innerHTML = thumbs(false); strip.querySelectorAll('[data-rmph]').forEach(b => b.onclick = () => { photos.splice(+b.dataset.rmph, 1); rebuild(); }); } paint(); };
+  // each sheet is read on its own (in parallel) and remembered; its badge shows ⏳ reading / ✓ read / ⚠ not read
+  const cache = new Map(), st = new Map();   // photo -> labels read · photo -> 'reading' | 'done' | 'fail'
+  let running = 0, lastWhy = '';
   const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r({ error: { message: 'timed out' } }), ms))]);
+  const statusTxt = () => { const n = k => photos.filter(p => st.get(p) === k).length, rd = n('reading'), dn = n('done'), fl = n('fail'), wait = photos.filter(p => !st.has(p)).length;
+    return rd || wait ? `⏳ reading ${rd + wait} sheet${rd + wait === 1 ? '' : 's'}… ${dn ? `(${dn} done)` : ''} – about a minute each, all at the same time` : fl ? `${dn} read · ⚠ ${fl} could not be read` : photos.length ? `✓ all ${dn} sheet${dn === 1 ? '' : 's'} read` : 'add every subtotal sheet'; };
+  const thumbs = canRemove => photos.map((p, i) => { const k = st.get(p) || 'reading', n = (cache.get(p) || []).filter(x => x.kind === 'subtotal' || x.kind === 'handwritten').length;
+    return `<span class="lbt s-${k}"><img src="data:image/jpeg;base64,${p}" alt=""><i class="lbb">${k === 'done' ? `✓ ${n}` : k === 'fail' ? '⚠' : '⏳'}</i>${k === 'fail' && !canRemove ? `<button class="lbr" data-retry="${i}">try again</button>` : ''}<button data-rmph="${i}" aria-label="Remove photo">✕</button></span>`; }).join('');
+  const paint = () => { const e = box.querySelector('[data-lbst]'); if (e) e.textContent = statusTxt(); box.querySelectorAll('.lbt').forEach((t, i) => { const p = photos[i]; if (!p) return; const k = st.get(p) || 'reading';
+    t.className = 'lbt s-' + k; const b = t.querySelector('.lbb'); if (b) b.textContent = k === 'done' ? '✓ ' + (cache.get(p) || []).filter(x => x.kind === 'subtotal' || x.kind === 'handwritten').length : k === 'fail' ? '⚠' : '⏳'; }); };
+  // build the list from every sheet read so far, keeping what was already chosen by hand
+  const rebuild = () => {
+    const T = targets(), before = new Map((result || []).map(x => [x.key, x])), seen = new Set(), okP = photos.filter(p => cache.has(p));
+    if (!okP.length) { result = null; draw(); return; }
+    result = okP.flatMap((p, pi) => (cache.get(p) || []).map((x, k) => ({ ...x, photo: pi, key: p.length + ':' + p.slice(2000, 2060) + '#' + k }))).map((x, i) => {
+      const use = (x.kind === 'subtotal' || x.kind === 'handwritten') && !x.crossed_out && x.kg != null;
+      const sig = [normName(x.name), x.packets, x.kg, x.total].join('|');
+      const dupe = use && seen.has(sig); if (use) seen.add(sig);
+      const to = use ? findTarget(x, T) : '';
+      const r = { ...x, i, use: use && !dupe, dupe, to, add: use && !to && x.add_item_id ? x.add_item_id : undefined };
+      const b = before.get(x.key); if (b) Object.assign(r, { use: b.use, dupe: b.dupe, to: b.to, add: b.add, learnt: b.learnt, why: b.why });
+      return r;
+    });
+    draw();
+  };
   const read = () => safe(async () => {
-    if (!photos.length) throw new Error('Add a photo first');
-    if (busyRead) { readAgain = true; return; }
-    busyRead = true;
-    const goBtn = () => box.querySelector('[data-lbgo]');
-    const label = t => { const g = goBtn(); if (g) { g.disabled = true; g.textContent = t; } };
-    try {
-      const T = targets();
-      const onO = new Set(lines.filter(l => !l.mode).map(l => l.newItem)), pL = ['beef', 'chicken'].filter(L => lines.some(l => !l.mode && listOf(l.newItem) === L));
-      const extra = [...pL.flatMap(L => appItems(L).filter(i => forCust(i, cid))), ...appItems('plain').filter(i => !i.packs_for)].filter(i => !onO.has(i.id)).map(i => ({ name: i.name, item_id: i.id }));
-      const expect = T.map(t => ({ name: t.name, item_id: t.item_id, how: t.how }));
-      const todo = photos.filter(p => !cache.has(p));
-      let doneN = 0, why = '';
-      label(`Reading ${todo.length} photo${todo.length === 1 ? '' : 's'}…`);
-      // one photo: one try + one quiet retry
-      const one = async p => {
-        for (let tryNo = 1; tryNo <= 2; tryNo++) {
-          const res = await withTimeout(sb.functions.invoke('labels', { body: { images: [p], expect, extra } }), 150000);
-          if (res.error) { let msg = res.error.message; try { msg = (await res.error.context.json()).error || msg; } catch {}
-            if (!/failed to send|fetch|timed? ?out|network/i.test(msg)) { why = msg; break; } why = 'no answer'; }
-          else if (res.data?.busy) why = res.data.error || 'busy';
-          else if (res.data?.error) { why = res.data.error; break; }
-          else { cache.set(p, res.data.labels || []); break; }
-        }
-        doneN++; if (todo.length > 1) label(`Reading… ${doneN} of ${todo.length} done`);
-      };
-      await Promise.all(todo.map(one));
-      const failed = todo.filter(p => !cache.has(p));
-      if (failed.length && failed.length === photos.length) { photos = []; cache.clear(); result = null; draw();
-        throw new Error(/key|sign in|only processing/i.test(why) ? why : 'The photo reader could not read the labels this time – please fill the figures in by hand'); }
-      if (failed.length) { photos = photos.filter(p => !failed.includes(p)); toast(`${failed.length} photo${failed.length > 1 ? 's' : ''} could not be read – take ${failed.length > 1 ? 'them' : 'it'} again or fill in by hand`); }
-      // build the list from every photo read so far, keeping what was already chosen by hand
-      const before = new Map((result || []).map(x => [x.key, x]));
-      const seen = new Set();
-      result = photos.filter(p => cache.has(p)).flatMap((p, pi) => (cache.get(p) || []).map((x, k) => ({ ...x, photo: pi, key: p.length + ':' + p.slice(2000, 2060) + '#' + k }))).map((x, i) => {
-        const use = (x.kind === 'subtotal' || x.kind === 'handwritten') && !x.crossed_out && x.kg != null;
-        const sig = [normName(x.name), x.packets, x.kg, x.total].join('|');
-        const dupe = use && seen.has(sig); if (use) seen.add(sig);
-        const to = use ? findTarget(x, T) : '';
-        const r = { ...x, i, use: use && !dupe, dupe, to, add: use && !to && x.add_item_id ? x.add_item_id : undefined };
-        const b = before.get(x.key); if (b) Object.assign(r, { use: b.use, dupe: b.dupe, to: b.to, add: b.add, learnt: b.learnt, why: b.why });
-        return r;
-      });
-      draw();
-    } finally {
-      busyRead = false; const g = goBtn(); if (g) { g.disabled = false; g.textContent = 'Read labels'; }
-      if ((readAgain || result) && photos.some(p => !cache.has(p))) { readAgain = false; read(); } readAgain = false;
-    }
+    const todo = photos.filter(p => !st.has(p));
+    if (!todo.length) return;
+    const T = targets();
+    const onO = new Set(lines.filter(l => !l.mode).map(l => l.newItem)), pL = ['beef', 'chicken'].filter(L => lines.some(l => !l.mode && listOf(l.newItem) === L));
+    const extra = [...pL.flatMap(L => appItems(L).filter(i => forCust(i, cid))), ...appItems('plain').filter(i => !i.packs_for)].filter(i => !onO.has(i.id)).map(i => ({ name: i.name, item_id: i.id }));
+    const expect = T.map(t => ({ name: t.name, item_id: t.item_id, how: t.how }));
+    todo.forEach(p => st.set(p, 'reading')); paint(); running++;
+    const one = async p => {
+      let why = '';
+      for (let tryNo = 1; tryNo <= 2 && !cache.has(p); tryNo++) {
+        const res = await withTimeout(sb.functions.invoke('labels', { body: { images: [p], expect, extra } }), 150000);
+        if (res.error) { let msg = res.error.message; try { msg = (await res.error.context.json()).error || msg; } catch {}
+          why = msg; if (!/failed to send|fetch|timed? ?out|network/i.test(msg)) break; }
+        else if (res.data?.busy) why = res.data.error || 'busy';
+        else if (res.data?.error) { why = res.data.error; break; }
+        else cache.set(p, res.data.labels || []);
+      }
+      st.set(p, cache.has(p) ? 'done' : 'fail'); if (!cache.has(p)) lastWhy = why;
+      if (photos.includes(p)) { if (cache.has(p)) rebuild(); else { paint(); if (!result) draw(); } }
+    };
+    try { await Promise.all(todo.map(one)); } finally { running--; }
+    if (/key|sign in|only processing/i.test(lastWhy)) throw new Error(lastWhy);
+    const fl = photos.filter(p => st.get(p) === 'fail').length;
+    if (fl && !running) toast(`${fl} sheet${fl > 1 ? 's' : ''} could not be read (⚠) – tap “try again”, retake ${fl > 1 ? 'them' : 'it'}, or fill in by hand`, true);
   });
   // a photo straight from the camera is read at once; more sheets can be added after
-  const takeAndRead = e => { const f = e.target.files; addFiles(f).then(() => { if (photos.length) read(); }); e.target.value = ''; };
+  const takeAndRead = e => { addFiles(e.target.files); e.target.value = ''; };
   input.onchange = takeAndRead;
 }
 async function openWeigh(o) {
