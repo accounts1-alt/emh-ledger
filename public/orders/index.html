@@ -886,6 +886,14 @@ function birdCheck(birds, rows) {
   return { whole, left, parts: PARTS.map(p => { const k = partKey(p.part), av = Math.max(0, left) * Number(p.per_bird || 0), us = used[k] || 0;
     return { part: p.part, avail: av, used: us, counted: k in used, diff: us - av }; }) };
 }
+// chickens actually cut up = what the packed parts add up to (the part that shows the most birds); none counted → ordered − whole
+function cutUp(birds, rows) {
+  const used = {}; let whole = 0;
+  rows.forEach(r => { const u = item(r.item_id)?.uses || {}, n = Number(r.packs) || 0;
+    Object.entries(u).forEach(([k, v]) => { if (!isNum(v) || !Number(v)) return; if (k === 'bird') whole += n * Number(v); else used[k] = (used[k] || 0) + n * Number(v); }); });
+  const per = PARTS.filter(p => partKey(p.part) in used && Number(p.per_bird) > 0).map(p => used[partKey(p.part)] / Number(p.per_bird));
+  return { whole, cut: per.length ? Math.floor(Math.max(...per) + 1e-9) : Number(birds) ? Math.max(0, Number(birds) - whole) : null };
+}
 function birdCheckHtml(birds, rows) {
   if (!isNum(birds) || !Number(birds)) return '<div class="muted">Enter how many chickens to see if the packs build back to full birds.</div>';
   const c = birdCheck(birds, rows);
@@ -1176,7 +1184,8 @@ async function procScreen() {
       <div class="pcl">${(() => { const row = l => `<div class="${l.qty_sent != null || l.packs_made != null ? 'ok' : ''}"><span>${l.qty_sent != null || l.packs_made != null ? '✓ ' : ''}${esc(item(l.item_id)?.name)}</span><b>${qf(l.qty_ordered)} ${U(l.unit)}</b></div>`;
         return live.filter(l => !isPack(l.item_id)).map(row).join('') + ['beef', 'chicken'].map(L => { const g = live.filter(l => listOf(l.item_id) === L); if (!g.length) return '';
           if (L === 'chicken') { const wh = g.reduce((a, l) => a + (Number(l.packs_made ?? l.qty_ordered) || 0) * wholePer(l.item_id), 0);
-            return `<div class="pgh"><span>🐔 Chickens<small> · whole ${qf(wh)} · butchered ${o.birds ? qf(Math.max(0, Number(o.birds) - wh)) : '?'}</small></span><b>${o.birds ? qf(o.birds) : ''}</b></div>` + g.map(row).join(''); }
+            const done = g.some(l => l.packs_made != null), cu = done ? cutUp(o.birds, g.map(l => ({ item_id: l.item_id, packs: l.packs_made }))).cut : o.birds ? Math.max(0, Number(o.birds) - wh) : null;
+            return `<div class="pgh"><span>🐔 Chickens<small> · whole ${qf(wh)} · butchered ${cu == null ? '?' : qf(cu)}</small></span><b>${done && cu != null ? qf(wh + cu) : o.birds ? qf(o.birds) : ''}</b></div>` + g.map(row).join(''); }
           return `<div class="pgh"><span>📦 ${esc(PKD(L)?.name || LISTS[L])}</span><b>${qf(g.reduce((a, l) => a + (Number(l.qty_ordered) || 0), 0))} packets</b></div>` + g.map(row).join(''); }).join(''); })()}</div>${o.notes ? `<div class="pcnote">${esc(o.notes)}</div>` : ''}</button>`;
   };
   const taskRow = t => `<div class="ptask ${t.done ? 'done' : ''}"><button class="tick" data-t="${t.id}" data-dn="${t.done ? 1 : 0}" aria-label="${t.done ? 'Untick' : 'Tick'}"><span class="cbx">${t.done ? '✓' : ''}</span></button>
@@ -1522,7 +1531,7 @@ async function openWeigh(o) {
       const rv = g.reduce((a, l) => a + (isNum(l.rv) ? Number(l.rv) : 0), 0); m.querySelector(`[data-psr="${L}"]`).textContent = rv ? money(rv) : '';
     });
     const chw = m.querySelector('[data-chw]'); if (chw) { const whole = live.filter(l => listOf(l.newItem) === 'chicken').reduce((a, l) => a + (Number(l.pm) || 0) * wholePer(l.newItem), 0);
-      chw.textContent = qf(whole); m.querySelector('[data-chb]').textContent = o.birds ? qf(Math.max(0, Number(o.birds) - whole)) : '—'; }
+      chw.textContent = qf(whole); const cu = cutUp(o.birds, live.filter(l => listOf(l.newItem) === 'chicken').map(l => ({ item_id: l.newItem, packs: l.pm }))).cut; m.querySelector('[data-chb]').textContent = cu == null ? '—' : qf(cu); }
     const pkt = m.querySelector('[data-pkt]');
     if (pkt) pkt.innerHTML = `<span class="sech">Packing weights</span>${hasBeef ? `<span>Beef packing <b>${qf(b)} kg</b></span>` : ''}${hasChick ? `<span>Chicken packing <b>${qf(c)} kg</b></span>` : ''}`;
     if (hasChick) { const bc = m.querySelector('[data-wbc]'); bc.classList.remove('hide');
@@ -1832,7 +1841,8 @@ async function invOpen(o) {
       const W = new Map(); ch.filter(l => wholePer(l.item_id) > 0).forEach(l => W.set(l.item_id, (W.get(l.item_id) || 0) + (Number(l.packs_made) || 0) * wholePer(l.item_id)));
       W.forEach((n, id) => out.push(ln(item(id), n, 'unit')));
       const whole = [...W.values()].reduce((a, n) => a + n, 0);
-      if (but) out.push(ln(but, o.birds ? Math.max(0, Number(o.birds) - whole) : '', 'unit'));
+      const cu = cutUp(o.birds, ch.map(l => ({ item_id: l.item_id, packs: l.packs_made }))).cut;
+      if (but) out.push(ln(but, cu == null ? '' : cu, 'unit'));
     }
     return out;
   };
