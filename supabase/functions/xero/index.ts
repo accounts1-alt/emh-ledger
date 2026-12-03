@@ -95,7 +95,7 @@ async function send(orderId: number, who: string) {
   const price = new Map((prices ?? []).map(p => [p.line_id, Number(p.price)]));
   // invoice lines worked out from the customer's price list (if any) replace the one-line-per-item invoice
   const { data: ils } = await db.from('ord_invoice_lines').select('*').eq('order_id', orderId).order('position');
-  const { data: items } = await db.from('ord_items').select('id, name, list, xero_code, xero_name, xero_desc, xero_tax_type, xero_account').in('id', [...lines.map(l => l.item_id), ...(ils ?? []).map(x => x.item_id).filter(Boolean)]);
+  const { data: items } = await db.from('ord_items').select('id, name, list, packs_for, packs_kind, xero_code, xero_name, xero_desc, xero_tax_type, xero_account').in('id', [...lines.map(l => l.item_id), ...(ils ?? []).map(x => x.item_id).filter(Boolean)]);
   const item = new Map((items ?? []).map(i => [i.id, i]));
   const { data: cust } = await db.from('ord_customers').select('id, name, xero_contact_id, is_test').eq('id', o.customer_id).single();
   if (cust?.is_test) throw new Fail('This is a test customer – it is never sent to Xero');
@@ -109,7 +109,7 @@ async function send(orderId: number, who: string) {
     const groups = new Map<string, { code: string; name: string; tax: string; acct: string; qty: number; total: number; units: Set<string>; disc: number }>();
     for (const x of ils) {
       const it = item.get(x.item_id);
-      const packing = it?.list === 'beef' || it?.list === 'chicken';
+      const packing = it?.list === 'beef' || it?.list === 'chicken' || (it?.packs_for === 'chicken' && !it?.packs_kind);   // + the Chicken (meat) line
       if (packing && x.price == null) continue;   // packing: price optional – no price = left off the Xero invoice (not linked = a line with no Xero item)
       if (x.price == null || x.qty == null) throw new Fail(`${x.description}: fill in the ${x.qty == null ? 'quantity' : 'price'}`);
       if (!it?.xero_code && !packing) throw new Fail(`“${it?.name ?? x.description}” is not linked to a Xero item yet – link it in Xero links`);
