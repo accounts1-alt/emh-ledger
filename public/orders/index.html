@@ -2375,14 +2375,15 @@ async function reportsScreen() {
   const T = rAgg(F), TP = rAgg(P);
   const g1 = R.g1, g2 = R.g2 === g1 ? '' : R.g2, met = R.metric;
   const rows = rSort(rGroup(F, g1), g1, met);
-  rows.forEach(r => { r.subs = g2 ? rSort(rGroup(r.facts, g2), g2, met) : []; if (g2 !== 'item') return; rItemOrder(r.subs);
+  rows.forEach(r => { r.d = g1; r.subs = g2 ? rSort(rGroup(r.facts, g2), g2, met) : []; r.subs.forEach(x => x.d = g2); if (g2 !== 'item') return; rItemOrder(r.subs);
     r.subs.forEach(x => { const L = item(x.k)?.packs_for; if (!L) return; const g = r.subs.filter(y => y.type === L && !item(y.k)?.packs_for && pkdOf(y.k)?.id === x.k);
       x.packets = g.reduce((a, y) => a + y.packets, 0); x.kg = g.reduce((a, y) => a + y.kg, 0); x.resale = g.reduce((a, y) => a + y.resale, 0); }); });
   if (rows.length <= 3) rows.forEach(r => R.open.add(g1 + ':' + r.k));
   const chip = (k, t, on, attr) => `<button class="chip ${on ? 'on' : ''}" ${attr}="${k}">${t}</button>`;
   const pickTxt = (L, nm) => !L.length ? 'All' : L.length === 1 ? esc(nm(L[0])) : L.length + ' chosen';
+  const kgOk = r => (r.d === 'order' || r.d === 'item') && r.ikg && r.iamt;   // £/kg only on order and item rows
   // what the customer got (packets, kg, resale) | what we charged (after the line)
-  const cols = [['Orders', r => r.orders.size], ['Packets / units', r => n0(r.packets)], ['Kg sent', r => n3(r.kg)], ...(T.resale ? [['Resale £', r => m2(r.resale)]] : []), ['£/kg', r => r.ikg && r.iamt ? money(r.iamt / r.ikg) : '—', 'rsep'], ['£ invoiced', r => `<b>${m2(r.amt)}</b>`]];
+  const cols = [['Orders', r => r.orders.size], ['Packets / units', r => n0(r.packets)], ['Kg sent', r => n3(r.kg)], ...(T.resale ? [['Resale £', r => m2(r.resale)]] : []), ['£/kg', r => kgOk(r) ? money(r.iamt / r.ikg) : '', 'rsep'], ['£ invoiced', r => `<b>${m2(r.amt)}</b>`]];
   if (g1 === 'order') cols.shift();   // every row is one order
   const nameCell = (d, r, sub) => (d === 'cust' || d === 'item') ? `<a class="rlink" data-pg="${d}:${r.k}">${esc(r.name)}</a>${d === 'item' && rChg(r) ? `<span class="rinfo">${esc(rChg(r))}</span>` : ''}` : d === 'order' ? `<a class="rlink" data-ord="${r.k}">${esc(r.name)}</a> <span class="rinfo">${esc(rOrdInfo(D.oById.get(r.k), !(R.cust.length === 1)))}</span>` : esc(r.name);
   const rowHtml = (d, r, path, sub) => `<tr class="${sub ? 'rsub' : 'rtopr'} ${sub && d === 'item' && rIsPk(r) ? 'rpk' : ''}"><td>${!sub && g2 ? `<button class="rtog" data-tog="${esc(path)}">${R.open.has(path) ? '▾' : '▸'}</button>` : ''}${nameCell(d, r, sub)}</td>
@@ -2449,7 +2450,7 @@ async function reportsScreen() {
   // exports
   const title = `${RDIM[g1]}${g2 ? ' / ' + RDIM[g2].toLowerCase() : ''}`;
   const flat = () => { const out = []; rows.forEach(r => { out.push([r.name, '', r]); r.subs.forEach(s => out.push([r.name, s.name, s])); }); return out; };
-  const numRow = r => [...(g1 === 'order' ? [] : [r.orders.size]), Math.round(r.packets * 1000) / 1000, Math.round(r.kg * 1000) / 1000, Math.round(r.resale * 100) / 100, '|', r.ikg && r.iamt ? Math.round(r.iamt / r.ikg * 100) / 100 : '', Math.round(r.amt * 100) / 100];
+  const numRow = r => [...(g1 === 'order' ? [] : [r.orders.size]), Math.round(r.packets * 1000) / 1000, Math.round(r.kg * 1000) / 1000, Math.round(r.resale * 100) / 100, '|', kgOk(r) ? Math.round(r.iamt / r.ikg * 100) / 100 : '', Math.round(r.amt * 100) / 100];
   const oCols = g1 === 'order' || g2 === 'order', oDim = g1 === 'order' ? 1 : 2;
   const oRow = (n1_, n2) => { if (!oCols) return []; const id = Number(String(oDim === 1 ? n1_ : n2).replace('#', '')), o = D.oById.get(id); return o ? [o.delivery_date, o.fulfilled_at ? new Date(o.fulfilled_at).toLocaleDateString('en-CA') : '', cust(o.customer_id)?.name || '', o.invoice_number || (o.status === 'invoiced' ? 'invoiced' : 'not invoiced')] : ['', '', '', '']; };
   const H = [RDIM[g1], ...(g2 ? [RDIM[g2]] : []), ...(oCols ? ['Delivered', 'Packed', 'Customer', 'Invoice'] : []), ...(g1 === 'order' ? [] : ['Orders']), 'Packets / units', 'Kg sent', 'Resale £', '|', '£/kg', '£ invoiced'];
