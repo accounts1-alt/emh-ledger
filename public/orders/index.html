@@ -2339,6 +2339,7 @@ async function rLoad(a, b) {
     const part = await q(sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').gte('delivery_date', pa).lte('delivery_date', b).order('delivery_date').order('id').range(from, from + 999));
     orders = orders.concat(part); if (part.length < 1000) break;
   }
+  orders = orders.filter(o => !cust(o.customer_id)?.is_test);   // the test customer is never in reports
   orders.forEach(o => { o.lines = o.ord_lines.filter(l => !l.removed); delete o.ord_lines; });
   const sent = orders.filter(o => o.status !== 'new');
   const [il, rs] = await Promise.all([moneyLines(sent), resaleFor(sent.flatMap(o => o.lines.map(l => l.id)))]);
@@ -2355,7 +2356,7 @@ async function rLoad(a, b) {
 }
 const rAgg = list => { const r = { orders: new Set(), packets: 0, kg: 0, amt: 0, resale: 0, ikg: 0, iamt: 0 };
   list.forEach(f => { r.orders.add(f.o); r.packets += f.packets; r.kg += f.kg; r.amt += f.amt; r.resale += f.resale;
-    if (f.inv && f.inv.unit === 'kg') { r.ikg += Number(f.inv.qty) || 0; r.iamt += f.amt; } });
+    if (f.inv && f.inv.unit === 'kg' && Number(f.inv.price) > 0) { r.ikg += Number(f.inv.qty) || 0; r.iamt += f.amt; } });
   return r; };
 const rGroup = (facts, d) => { const M = new Map(); facts.forEach(f => { const k = rKey(d, f); if (!M.has(k)) M.set(k, []); M.get(k).push(f); });
   return [...M.entries()].map(([k, fs]) => ({ k, name: rName(d, k), type: fs[0].type, facts: fs, ...rAgg(fs) })); };
