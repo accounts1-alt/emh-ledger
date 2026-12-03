@@ -2714,7 +2714,7 @@ function rPrint(title, sub, kpis, tableHtml) {
 
 /* ================= SETTINGS shell ================= */
 const S = { sec: 'items' };
-const SECS = [['items', '📋', 'Items'], ['chicken', '🐔', 'Chicken pieces'], ['prices', '£', 'Price lists'], ['customers', '👥', 'Customers'], ['xero', '🔗', 'Xero'], ['links', '⛓', 'Xero links'], ['labels', '📷', 'Labels & trays'], ['staff', '🔑', 'Staff']];
+const SECS = [['items', '📋', 'Items'], ['chicken', '🐔', 'Chicken pieces'], ['prices', '£', 'Price lists'], ['customers', '👥', 'Customers'], ['xero', '🔗', 'Xero'], ['links', '⛓', 'Xero links'], ['labels', '📷', 'Labels & trays'], ['staff', '🔑', 'Staff'], ['deleted', '🗑', 'Deleted orders']];
 const secsFor = () => role === 'admin' ? SECS : SECS.filter(s => s[0] === 'links');
 const V = () => $('#spane') || $('#view');
 async function settingsScreen(sec) {
@@ -2727,7 +2727,19 @@ async function settingsScreen(sec) {
   $('#s-pw').onclick = e => $('#pw').onclick(e); $('#s-out').onclick = e => $('#signout').onclick(e);
   if (S.sec === 'links') return linksScreen();
   if (S.sec === 'staff') return staffScreen();
+  if (S.sec === 'deleted') return deletedScreen();
   return setupScreen();
+}
+
+/* every deleted order is kept here: who, when and what was on it */
+async function deletedScreen() {
+  const rows = await q(sb.from('ord_deleted_orders').select('*').order('deleted_at', { ascending: false }).limit(200));
+  const itemsOf = d => (d.data?.lines || []).filter(l => !l.removed).map(l => `${esc(l.item_name || '?')} <span class="muted">${l.qty_ordered != null ? qf(l.qty_ordered) + ' ' + U(l.unit) : ''}${l.qty_net != null ? ' · ' + qf(l.qty_net) + ' kg sent' : ''}</span>`).join('<br>');
+  V().innerHTML = `<div class="card"><h2>Deleted orders</h2>
+    ${rows.length ? `<table class="otab"><thead><tr><th>Order</th><th>Customer</th><th>Delivery</th><th>Items</th><th>Deleted</th></tr></thead><tbody>
+      ${rows.map(d => `<tr><td><b>#${d.order_id}</b><div class="muted" style="font-size:12px">${esc(d.status || '')}</div></td><td>${esc(d.customer_name || '')}</td><td>${d.delivery_date ? ukDate(d.delivery_date) : ''}</td>
+        <td style="font-size:13px">${itemsOf(d) || '<span class="muted">no items</span>'}</td><td style="white-space:nowrap">${fDay(d.deleted_at)} ${new Date(d.deleted_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}<div class="muted" style="font-size:12px">${esc(uname(d.deleted_by) || d.deleted_by || '')}</div></td></tr>`).join('')}</tbody></table>`
+      : '<div class="empty">Nothing deleted yet</div>'}</div>`;
 }
 
 /* ================= ADMIN: customers & items ================= */
