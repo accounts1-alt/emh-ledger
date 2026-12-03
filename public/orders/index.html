@@ -2329,6 +2329,7 @@ const rWeek = d => { const w = new Date(d + 'T12:00:00'); w.setDate(w.getDate() 
 const rRange = () => {
   const y = new Date().getFullYear();
   if (R.range === 'custom' && R.from && R.to) return [R.from, R.to];
+  if (R.range === 'week') { const d = new Date(); d.setHours(12); d.setDate(d.getDate() - d.getDay()); const sun = d.toLocaleDateString('en-CA'); return [sun, addDays(sun, 6)]; }   // Sunday – Saturday
   if (R.range === 'month') return [monthStart(0), addDays(monthStart(1), -1)];
   if (R.range === 'lmonth') return [monthStart(-1), addDays(monthStart(0), -1)];
   if (R.range === 'year') return [y + '-01-01', y + '-12-31'];
@@ -2435,7 +2436,7 @@ async function reportsScreen() {
     <div class="fbar rtop"><div class="rrw">${chip('explore', 'Explore', true, 'data-rtab')}${chip('cust', 'Customers', false, 'data-rtab')}${chip('item', 'Items', false, 'data-rtab')}${views}</div>
       <div class="rrw"><button class="btn ghost sm" id="r-save">Save view</button><button class="btn ghost sm" data-exp="csv">CSV</button><button class="btn ghost sm" data-exp="pdf">PDF</button><button class="btn grow sm" data-exp="xlsx">Excel ↓</button></div></div>
     <div class="card rfil">
-      <div class="rrw"><span class="rl">Dates</span>${[['month', 'This month'], ['lmonth', 'Last month'], ['l3m', 'Last 3 months'], ['year', 'This year'], ['lyear', 'Last year'], ['custom', '📅 Pick']].map(([k, t]) => chip(k, t, R.range === k, 'data-r')).join('')}
+      <div class="rrw"><span class="rl">Dates</span>${[['week', 'This week'], ['month', 'This month'], ['lmonth', 'Last month'], ['l3m', 'Last 3 months'], ['year', 'This year'], ['lyear', 'Last year'], ['custom', '📅 Pick']].map(([k, t]) => chip(k, t, R.range === k, 'data-r')).join('')}
         ${R.range === 'custom' ? `<input type="date" id="r-a" class="fsel" value="${esc(a)}"> to <input type="date" id="r-b" class="fsel" value="${esc(b)}">` : ''}</div>
       <div class="rrw"><span class="rl">Customer</span><button class="chip ${R.cust.length ? 'on' : ''}" id="r-cust">${pickTxt(R.cust, k => cust(k)?.name)} ▾</button>
         <span class="rl">Item</span><button class="chip ${R.item.length ? 'on' : ''}" id="r-item">${pickTxt(R.item, k => item(k)?.name)} ▾</button>
@@ -2598,7 +2599,7 @@ function rLine(D, facts, met, fmt) {
 function rHead(D, title, crumb) {
   const [a, b] = [D.a, D.b];
   return `<div class="fbar rtop"><div><button class="link" id="r-back">← ${crumb}</button><div class="rpt">${esc(title)}</div></div>
-    <div class="rrw">${[['month', 'This month'], ['lmonth', 'Last month'], ['l3m', 'Last 3 months'], ['year', 'This year'], ['lyear', 'Last year']].map(([k, t]) => `<button class="chip ${R.range === k ? 'on' : ''}" data-r="${k}">${t}</button>`).join('')}
+    <div class="rrw">${[['week', 'This week'], ['month', 'This month'], ['lmonth', 'Last month'], ['l3m', 'Last 3 months'], ['year', 'This year'], ['lyear', 'Last year']].map(([k, t]) => `<button class="chip ${R.range === k ? 'on' : ''}" data-r="${k}">${t}</button>`).join('')}
       <button class="btn ghost sm" data-exp="pdf">PDF</button><button class="btn grow sm" data-exp="xlsx">Excel ↓</button></div></div>
     <div class="muted rnote">${ukDate(a)} – ${ukDate(b)} · compared with the same length of time just before</div>`;
 }
