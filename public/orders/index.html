@@ -1154,9 +1154,10 @@ function saveOrder() {
     const keepOps = o.lines.filter(l => l.added_by_ops);
     const id = await q(sb.rpc('ord_save', { p: { id: o.id, action: 'order', customer_id: o.customer_id, delivery_date: o.delivery_date, prep_date: o.prep_date, notes: o.notes,
       lines: lines.map(l => ({ id: l.id, item_id: l.item_id, qty_ordered: l.qty_ordered, unit: l.unit, removed: !!l.removed })), keep_ids: keepOps.map(l => l.id) } }));
-    await q(sb.rpc('ord_set_birds', { p_order: o.id || id, p_birds: Number(o.birds) || 0 }));
-    if (!o.id) { o.saved = true; dropDraft(); }
-    toast(o.id ? 'Saved' : `Order #${id} saved`);
+    const isNew = !o.id;
+    if (isNew) { o.id = id; o.saved = true; dropDraft(); }   // saved – a retry after an error below changes this order, never makes a second one
+    await q(sb.rpc('ord_set_birds', { p_order: id, p_birds: Number(o.birds) || 0 }));
+    toast(isNew ? `Order #${id} saved` : 'Saved');
     closeOrder();
   });
 }
