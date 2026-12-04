@@ -1043,7 +1043,7 @@ function drawOrder() {
     await q(sb.rpc('ord_save', { p: { id: o.id, action: inv ? 'uninvoice' : 'unfulfil' } }));
     toast(inv ? 'Moved back to To invoice' : 'Moved back to Pack & weigh'); await orderScreen(o.id);
   });
-  if (locked) document.querySelectorAll('#o-card input, #o-card textarea, #o-card button:not(#o-back):not(#o-rev)').forEach(e => e.disabled = true);
+  if (locked) document.querySelectorAll('#o-card input, #o-card textarea, #o-card button:not(#o-back):not(#o-rev):not(#o-print)').forEach(e => e.disabled = true);
 }
 /* plain items (and items on older orders) */
 function drawLines(focusLast) {
