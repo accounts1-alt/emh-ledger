@@ -2319,7 +2319,7 @@ async function openNotices() {
 /* ================= REPORTING =================
    Everything is worked out in the browser from "facts": one per order line sent (packets / units, kg, resale) and
    one per invoice line of an invoiced order (£). Facts are filtered, grouped (group by + then by) and drawn. */
-const R = { range: 'l3m', from: '', to: '', cust: [], item: [], type: 'all', rep: '', g1: 'cust', g2: 'item', metric: 'amt', page: null, open: new Set(), views: null };
+const R = { range: 'l3m', from: '', to: '', cust: [], item: [], type: 'all', rep: '', g1: 'cust', g2: 'item', metric: 'amt', sort: 'auto', page: null, open: new Set(), views: null };
 const RDIM = { cust: 'Customer', item: 'Item', type: 'Type', week: 'Week', month: 'Month', order: 'Order' };
 const RMET = { amt: '£ invoiced', kg: 'kg', packets: 'Packets' };
 const RTYPE = { plain: 'Plain', beef: 'Beef packing', chicken: 'Chicken packing' };
@@ -2352,7 +2352,7 @@ const fDay = ts => ts ? new Date(ts).toLocaleDateString('en-GB', { weekday: 'sho
 const rOrdItems = o => !o ? '' : [...new Set(o.lines.filter(l => !isPack(l.item_id) && !item(l.item_id)?.packs_for).map(l => item(l.item_id)?.name).filter(Boolean)),
   ...(o.lines.some(l => listOf(l.item_id) === 'beef') ? ['Packaged Beef'] : []), ...(o.lines.some(l => listOf(l.item_id) === 'chicken') ? ['Packaged Chicken'] : [])].join(', ');
 // items in a list: plain first, then each packing group with its Packaged line on top
-const rItemOrder = rows => rows.sort((x, y) => ({ plain: 0, beef: 1, chicken: 2 }[x.type] - { plain: 0, beef: 1, chicken: 2 }[y.type]) || (item(y.k)?.packs_for ? 1 : 0) - (item(x.k)?.packs_for ? 1 : 0) || y.amt - x.amt || y.packets - x.packets || y.kg - x.kg);
+const rItemOrder = (rows, tie) => rows.sort((x, y) => ({ plain: 0, beef: 1, chicken: 2 }[x.type] - { plain: 0, beef: 1, chicken: 2 }[y.type]) || (item(y.k)?.packs_for ? 1 : 0) - (item(x.k)?.packs_for ? 1 : 0) || (tie ? tie(x, y) : y.amt - x.amt || y.packets - x.packets || y.kg - x.kg));
 const rIsPk = r => r.type !== 'plain' && !item(r.k)?.packs_for;
 // what was charged on a Packaged line, e.g. "320 chickens × £2.90"
 const rChg = r => { if (!item(r.k)?.packs_for) return ''; const L = r.facts.filter(f => f.inv); if (!L.length) return '';
@@ -2395,6 +2395,15 @@ const rAgg = list => { const r = { orders: new Set(), packets: 0, kg: 0, amt: 0,
 const rGroup = (facts, d) => { const M = new Map(); facts.forEach(f => { const k = rKey(d, f); if (!M.has(k)) M.set(k, []); M.get(k).push(f); });
   return [...M.entries()].map(([k, fs]) => ({ k, name: rName(d, k), type: fs[0].type, facts: fs, ...rAgg(fs) })); };
 const rSort = (rows, d, met) => rTime(d) ? rows.sort((x, y) => String(x.k).localeCompare(String(y.k), undefined, { numeric: true })) : rows.sort((x, y) => y[met] - x[met] || y.amt - x.amt || y.packets - x.packets || x.name.localeCompare(y.name));
+// sort chosen on the report (inside each group): A–Z, Z–A, £, kg, oldest / newest; 'auto' = biggest first, dates in order
+const RSORT = [['auto', 'Default'], ['az', 'A–Z'], ['za', 'Z–A'], ['amt', '£ high–low'], ['kg', 'Kg high–low'], ['old', 'Oldest first'], ['new', 'Newest first']];
+const rFirst = r => r.facts.reduce((a, f) => !a || f.date < a ? f.date : a, ''), rLast = r => r.facts.reduce((a, f) => f.date > a ? f.date : a, '');
+const rCmp = (how, d) => {
+  const nm = (x, y) => rTime(d) ? String(x.k).localeCompare(String(y.k), undefined, { numeric: true }) : x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: 'base' });
+  return { az: nm, za: (x, y) => nm(y, x), amt: (x, y) => y.amt - x.amt || nm(x, y), kg: (x, y) => y.kg - x.kg || nm(x, y),
+    old: (x, y) => rFirst(x).localeCompare(rFirst(y)) || nm(x, y), new: (x, y) => rLast(y).localeCompare(rLast(x)) || nm(y, x) }[how];
+};
+const rSortBy = (rows, d, met) => { const c = rCmp(R.sort, d); return c ? rows.sort(c) : rSort(rows, d, met); };
 const rVs = (now, before) => !before || Math.round(Math.abs(now - before) / before * 100) === 0 ? '' : `<s class="${now >= before ? 'up' : 'dn'}">${now >= before ? '▲' : '▼'} ${Math.round(Math.abs(now - before) / before * 100)}% vs before</s>`;
 
 async function reportsScreen() {
@@ -2408,8 +2417,9 @@ async function reportsScreen() {
   const F = D.facts.filter(f => f.date >= a && pass(f)), P = D.facts.filter(f => f.date < a && pass(f));
   const T = rAgg(F), TP = rAgg(P);
   const g1 = R.g1, g2 = R.g2 === g1 ? '' : R.g2, met = R.metric;
-  const rows = rSort(rGroup(F, g1), g1, met);
-  rows.forEach(r => { r.d = g1; r.subs = g2 ? rSort(rGroup(r.facts, g2), g2, met) : []; r.subs.forEach(x => x.d = g2); if (g2 !== 'item') return; rItemOrder(r.subs);
+  const rows = rSortBy(rGroup(F, g1), g1, met);
+  if (g1 === 'item' && R.sort !== 'auto') rItemOrder(rows, rCmp(R.sort, 'item'));
+  rows.forEach(r => { r.d = g1; r.subs = g2 ? rSortBy(rGroup(r.facts, g2), g2, met) : []; r.subs.forEach(x => x.d = g2); if (g2 !== 'item') return; rItemOrder(r.subs, rCmp(R.sort, 'item'));
     r.subs.forEach(x => { const L = item(x.k)?.packs_for; if (!L) return; const g = r.subs.filter(y => y.type === L && !item(y.k)?.packs_for && pkdOf(y.k)?.id === x.k);
       x.packets = g.reduce((a, y) => a + y.packets, 0); x.kg = g.reduce((a, y) => a + y.kg, 0); x.resale = g.reduce((a, y) => a + y.resale, 0); }); });
   if (rows.length <= 3) rows.forEach(r => R.open.add(g1 + ':' + r.k));
@@ -2446,7 +2456,8 @@ async function reportsScreen() {
         ${R.cust.length || R.item.length || typeOk || R.rep ? '<button class="link sm" id="r-clear">clear filters</button>' : ''}</div>
       <div class="rrw"><span class="rl">Group by</span>${Object.entries(RDIM).map(([k, t]) => chip(k, t, g1 === k, 'data-g1')).join('')}
         <span class="rl">Then by</span>${Object.entries(RDIM).filter(([k]) => k !== g1).map(([k, t]) => chip(k, t, g2 === k, 'data-g2')).join('')}${chip('', 'none', !g2, 'data-g2')}
-        <span class="rl">Chart</span>${Object.entries(RMET).map(([k, t]) => chip(k, t, met === k, 'data-m')).join('')}</div></div>
+        <span class="rl">Chart</span>${Object.entries(RMET).map(([k, t]) => chip(k, t, met === k, 'data-m')).join('')}</div>
+      <div class="rrw"><span class="rl">Sort</span>${RSORT.map(([k, t]) => chip(k, t, R.sort === k, 'data-so')).join('')}</div></div>
     <div class="rkpis">
       <div class="rkpi"><i>Orders</i><b>${T.orders.size}</b>${rVs(T.orders.size, TP.orders.size)}</div>
       <div class="rkpi"><i>Customers</i><b>${new Set(F.map(f => f.cust)).size}</b></div>
@@ -2468,6 +2479,7 @@ async function reportsScreen() {
   document.querySelectorAll('[data-g1]').forEach(x => x.onclick = () => { R.g1 = x.dataset.g1; if (R.g2 === R.g1) R.g2 = ''; R.open.clear(); reportsScreen(); });
   document.querySelectorAll('[data-g2]').forEach(x => x.onclick = () => { R.g2 = x.dataset.g2; R.open.clear(); reportsScreen(); });
   document.querySelectorAll('[data-m]').forEach(x => x.onclick = () => { R.metric = x.dataset.m; reportsScreen(); });
+  document.querySelectorAll('[data-so]').forEach(x => x.onclick = () => { R.sort = x.dataset.so; reportsScreen(); });
   $('#r-cust').onclick = () => rPickMany('Customers', customers.filter(c => !c.orphaned && D.facts.some(f => f.cust === c.id)), R.cust, ids => { R.cust = ids; reportsScreen(); });
   $('#r-item').onclick = () => rPickMany('Items', items.filter(i => D.facts.some(f => f.item === i.id)), R.item, ids => { R.item = ids; reportsScreen(); });
   if ($('#r-clear')) $('#r-clear').onclick = () => { R.cust = []; R.item = []; R.type = 'all'; R.rep = ''; reportsScreen(); };
@@ -2476,7 +2488,7 @@ async function reportsScreen() {
   document.querySelectorAll('[data-ord]').forEach(x => x.onclick = () => rOrder(D, Number(x.dataset.ord)));
   document.querySelectorAll('[data-dr]').forEach(x => x.onclick = () => { const fs = DR.get(x.dataset.dr); if (fs) rOrders(D, fs, x.closest('tr').querySelector('td').innerText.replace(/^[▾▸]\s*/, '').trim()); });
   document.querySelectorAll('[data-vw]').forEach(x => x.onclick = e => { if (e.target.closest('[data-vx]')) return; const v = R.views.find(y => y.id == x.dataset.vw); if (!v) return;
-    Object.assign(R, { range: 'l3m', from: '', to: '', cust: [], item: [], type: 'all', g1: 'cust', g2: 'item', metric: 'amt' }, v.spec); R.open.clear(); reportsScreen(); });
+    Object.assign(R, { range: 'l3m', from: '', to: '', cust: [], item: [], type: 'all', g1: 'cust', g2: 'item', metric: 'amt', sort: 'auto' }, v.spec); R.open.clear(); reportsScreen(); });
   document.querySelectorAll('[data-vx]').forEach(x => x.onclick = () => safe(async () => { const v = R.views.find(y => y.id == x.dataset.vx);
     if (!confirm(`Delete the saved view “${v.name}”?`)) return; await q(sb.from('ord_report_views').delete().eq('id', v.id)); R.views = null; reportsScreen(); }));
   $('#r-save').onclick = () => { const { m, close } = modal(`<div class="mh"><h2>Save this view</h2><button class="mx">✕</button></div>
@@ -2484,7 +2496,7 @@ async function reportsScreen() {
       <div class="mf"><button class="mbtn ghost" data-c>Cancel</button><button class="mbtn go" data-ok>Save</button></div>`);
     m.querySelector('.mx').onclick = close; m.querySelector('[data-c]').onclick = close; setTimeout(() => m.querySelector('#rv-n').focus(), 30);
     m.querySelector('[data-ok]').onclick = () => safe(async () => { const name = m.querySelector('#rv-n').value.trim(); if (!name) throw new Error('Give it a name');
-      const spec = { range: R.range, from: R.from, to: R.to, cust: R.cust, item: R.item, type: R.type, rep: R.rep, g1: R.g1, g2: R.g2, metric: R.metric };
+      const spec = { range: R.range, from: R.from, to: R.to, cust: R.cust, item: R.item, type: R.type, rep: R.rep, g1: R.g1, g2: R.g2, metric: R.metric, sort: R.sort };
       await q(sb.from('ord_report_views').insert({ name, spec })); close(); R.views = null; toast('View saved'); reportsScreen(); }); };
   // exports
   const title = `${RDIM[g1]}${g2 ? ' / ' + RDIM[g2].toLowerCase() : ''}`;
