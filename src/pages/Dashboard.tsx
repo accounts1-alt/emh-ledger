@@ -1,5 +1,6 @@
-import { q, supabase } from '../lib/supabase';
+import { all, q, supabase } from '../lib/supabase';
 import { loadCompare, loadCoverage, loadMovements, latestSemtekDate } from '../lib/data';
+import { NOTES } from '../lib/denoms';
 import { addDays, daysBetween } from '../lib/recon';
 import { ACCOUNTS, ACCOUNT_LABEL, MERCHANT_LABEL, fmtDate, fmtShort, money, r2, today } from '../lib/format';
 import { SOURCE_LABEL, type Source } from '../lib/parsers';
@@ -11,21 +12,25 @@ type Expected = { kind: string; since: string; merchant: string | null; gross: n
 export default function Dashboard() {
   const { data, error, loading } = useLoad(async () => {
     const end = (await latestSemtekDate()) ?? today();
-    const [moves, expected, cmp, coverage, floats] = await Promise.all([
+    const [moves, expected, cmp, coverage, floats, cashRows] = await Promise.all([
       loadMovements(today()),
       q(supabase.from('v_expected').select('*')) as Promise<Expected[]>,
       loadCompare(addDays(end, -27), end),
       loadCoverage(),
       q(supabase.from('v_float_status').select('ref,amount,date_from,date_to,status,dates_mismatch').eq('status', 'out')) as Promise<{ ref: number; amount: number; date_from: string; date_to: string; status: string; dates_mismatch: boolean }[]>,
+      all((a, b) => supabase.from('v_cash_book').select('*').lte('mdate', today()).range(a, b)) as Promise<Record<string, unknown>[]>,
     ]);
     const bal: Record<string, number> = Object.fromEntries(ACCOUNTS.map(a => [a, 0]));
     for (const m of moves) bal[m.account] = r2((bal[m.account] ?? 0) + m.amount);
-    return { end, bal, expected, cmp, coverage, floats };
+    // Office cash shown as notes only (coins and un-broken-down cash are left out).
+    const cashNotes = r2(cashRows.reduce((s, row) => s + NOTES.reduce((n, [k, , v]) => n + Number(row[k] ?? 0) * v, 0), 0));
+    return { end, bal, cashNotes, expected, cmp, coverage, floats };
   }, []);
   if (loading) return <><PageHead title="Dashboard" /><Loading /></>;
   if (error || !data) return <><PageHead title="Dashboard" /><ErrorBox error={error ?? 'Could not load'} /></>;
 
-  const { bal, expected, cmp, coverage, floats } = data;
+  const { bal, cashNotes, expected, cmp, coverage, floats } = data;
+  const shown = (a: string) => (a === 'cash' ? cashNotes : bal[a]);
   const exp = (k: string) => expected.filter(e => e.kind === k);
   const cardMerchants = [...new Set(exp('cards').map(e => e.merchant!))];
   const comingTotal = r2(expected.reduce((s, e) => s + Number(e.net), 0));
@@ -59,10 +64,10 @@ export default function Dashboard() {
             {([['In the office', ['cash', 'cheques_office', 'vouchers_office']], ['At the shop', ['float']], ['On its way to the bank', ['cheques_posted', 'vouchers_posted', 'paymentsense', 'amex', 'stripe_shop', 'stripe_office']]] as [string, string[]][]).map(([grp, accts]) => (
               <tbody key={grp}>
                 <tr className="grp"><th colSpan={2}>{grp}</th></tr>
-                {accts.map(a => <tr key={a}><td>{ACCOUNT_LABEL[a]}</td><td className={`r num ${bal[a] < 0 ? 'bad' : ''}`}>{money(bal[a])}</td></tr>)}
+                {accts.map(a => <tr key={a}><td>{ACCOUNT_LABEL[a]}{a === 'cash' ? <span className="muted small"> · notes only</span> : ''}</td><td className={`r num ${shown(a) < 0 ? 'bad' : ''}`}>{money(shown(a))}</td></tr>)}
               </tbody>
             ))}
-            <tfoot><tr className="total"><th>Total outside the bank</th><td className="r num">{money(Object.values(bal).reduce((s, v) => s + v, 0))}</td></tr></tfoot>
+            <tfoot><tr className="total"><th>Total outside the bank</th><td className="r num">{money(Object.entries(bal).reduce((s, [a, v]) => s + (a === 'cash' ? cashNotes : v), 0))}</td></tr></tfoot>
           </table>
         </section>
 
