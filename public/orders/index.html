@@ -901,7 +901,9 @@ const packGroups = (its, rowFn) => { const shared = its.filter(i => !i.customer_
   const head = t => `<tr class="pgrp"><td colspan="2">${esc(t)}</td></tr>`;
   return (shared.length ? head('Every customer') + shared.map(rowFn).join('') : '') + [...byC.entries()].sort((a, b) => (cust(a[0])?.name || '').localeCompare(cust(b[0])?.name || '')).map(([c, L]) => head(cust(c)?.name || '?') + L.map(rowFn).join('')).join(''); };   // the plain item 'Packaged Beef' / 'Packaged Chicken' that stands for a packing group   // packing items: their price on an invoice is optional
 const xDesc = it => (it?.xero_desc || it?.xero_name || it?.name || '').trim();   // the line text on the Xero invoice
-const appItems = l => items.filter(i => i.list === l && i.active !== false && !i.orphaned).sort((a, b) => (a.position - b.position) || a.name.localeCompare(b.name));
+const AZ = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
+const byName = (a, b) => AZ(item(a.item_id)?.name, item(b.item_id)?.name);   // order lines A–Z everywhere
+const appItems = l => items.filter(i => i.list === l && i.active !== false && !i.orphaned).sort((a, b) => AZ(a.name, b.name));
 let PARTS = [];   // what one chicken gives: [{part, per_bird}]
 const partKey = p => (p || '').trim().toLowerCase();
 /* Does it build back to full birds? rows: [{item_id, packs}] */
@@ -934,7 +936,7 @@ function birdCheckHtml(birds, rows) {
 async function orderScreen(id) {
   if (id) {
     const o = await q(sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').eq('id', id).single());
-    o.lines = o.ord_lines.sort((a, b) => a.position - b.position); delete o.ord_lines;
+    o.lines = o.ord_lines.sort(byName); delete o.ord_lines;
     o.prices = await pricesFor(o.lines.map(l => l.id));
     const pk = await packingFor(o.lines.map(l => l.id));
     o.resale = await resaleFor(o.lines.map(l => l.id));
@@ -963,7 +965,7 @@ async function lastOrdersFor(cid) {
 }
 async function copyOrder(fromId, kind) {
   const src = await q(sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').eq('id', fromId).single());
-  const ls = src.ord_lines.filter(l => !l.removed && !l.added_by_ops && l.qty_ordered != null && (!kind || kindOf(l.item_id) === kind)).sort((a, b) => a.position - b.position);
+  const ls = src.ord_lines.filter(l => !l.removed && !l.added_by_ops && l.qty_ordered != null && (!kind || kindOf(l.item_id) === kind)).sort(byName);
   const keep = kind ? O.lines.filter(l => !l.added_by_ops && l.item_id && kindOf(l.item_id) !== kind) : [];   // copying one kind keeps the other kinds already entered
   O.lines = [...keep, ...ls.map(l => ({ item_id: l.item_id, qty_ordered: qf(l.qty_ordered), unit: l.unit || '' }))];
   if (!kind || kind === 'chicken') O.birds = src.birds;
@@ -1080,17 +1082,15 @@ function sheet(list, attr) {
   // this customer's packing items (+ the ones for every customer); anything already on the order always shows
   const all = appItems(list), mine = all.filter(i => forCust(i, O.customer_id) || packLine(i.id));
   let its = O.sheetAll ? all : mine;
-  if (O.sheetAZ) its = [...its].sort((a, b) => a.name.localeCompare(b.name));
   const add = isAdmin() ? `<input class="shnew" data-new="${list}" placeholder="+ New ${list} packing item – type the name and press Enter">` : '';
   if (!all.length) return `<div class="muted">No ${LISTS[list].toLowerCase()} items yet.</div>${add}`;
   const more = all.length - mine.length;
-  return `<div class="shtools"><input class="shfind" data-find placeholder="🔍 Type to find"><button class="chip ${O.sheetAZ ? 'on' : ''}" data-az>A–Z</button>
+  return `<div class="shtools"><input class="shfind" data-find placeholder="🔍 Type to find">
     ${more ? `<button class="link" data-all>${O.sheetAll ? 'only this customer’s items' : `show all items (${more} more for other customers)`}</button>` : ''}</div><div class="sheet">${its.map(i => { const l = packLine(i.id); return `<label class="shr ${l ? 'on' : ''}"><span>${esc(i.name)}</span><input ${attr} data-it="${i.id}" inputmode="numeric" placeholder="–" value="${esc(l ? qf(l.qty_ordered) : '')}"></label>`; }).join('')}</div>${add}`;
 }
 function wireSheet(box, redraw) {
   const f = box.querySelector('[data-find]');
   if (f) f.oninput = () => { const t = f.value.trim().toLowerCase(); box.querySelectorAll('.shr').forEach(r => r.classList.toggle('hide', !!t && !r.textContent.toLowerCase().includes(t) && !r.classList.contains('on'))); };
-  const az = box.querySelector('[data-az]'); if (az) az.onclick = () => { O.sheetAZ = !O.sheetAZ; redraw(); };
   const al = box.querySelector('[data-all]'); if (al) al.onclick = () => { O.sheetAll = !O.sheetAll; redraw(); };
 }
 function wireNew(box, redraw) {
@@ -1187,7 +1187,7 @@ async function procScreen() {
   const byPri = (a, b) => (a.priority ?? 1e9) - (b.priority ?? 1e9) || (a.id - b.id);
   openO.sort(byPri); tasks.sort((a, b) => (a.done - b.done) || byPri(a, b));
   const orders = [...openO, ...doneO];
-  orders.forEach(o => { o.lines = o.ord_lines.sort((a, b) => a.position - b.position); delete o.ord_lines; });
+  orders.forEach(o => { o.lines = o.ord_lines.sort(byName); delete o.ord_lines; });
   const groups = {};
   const key = d => d < today ? 'late' : d;
   const g = k => groups[k] ||= { orders: [], prep: [], shop: [] };
@@ -1287,7 +1287,7 @@ async function procScreen() {
 }
 async function procDoneList() {
   const orders = await q(sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').eq('status', 'fulfilled').order('fulfilled_at', { ascending: false }).limit(100));
-  orders.forEach(o => { o.lines = o.ord_lines.sort((a, b) => a.position - b.position); delete o.ord_lines; });
+  orders.forEach(o => { o.lines = o.ord_lines.sort(byName); delete o.ord_lines; });
   $('#view').innerHTML = `<div class="fbar"><button class="btn" id="p-back">← Back to processing</button><span class="muted">Done, not invoiced yet – tap to see or reopen</span></div><div id="p-list"></div>`;
   $('#p-back').onclick = () => { P.tab = 'todo'; procScreen(); };
   const list = $('#p-list');
@@ -1323,7 +1323,7 @@ const tagHtml = l => {
 /* Print / save as PDF: the browser's print window has "Save as PDF" */
 async function printOrder(id) {
   const o = await q(sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').eq('id', id).single());
-  const lines = o.ord_lines.filter(l => !l.removed).sort((a, b) => a.position - b.position);
+  const lines = o.ord_lines.filter(l => !l.removed).sort(byName);
   const pk = await packingFor(lines.map(l => l.id));
   const sent = lines.some(l => l.qty_sent != null);
   $('#print').innerHTML = `<h1>${esc(cust(o.customer_id)?.name)}</h1>
@@ -1775,7 +1775,7 @@ async function invScreen() {
   let qy = sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').eq('status', status);
   qy = I.tab === 'done' ? qy.order('invoiced_at', { ascending: false }).limit(200) : qy.order(I.tab === 'waiting' ? 'prep_date' : 'delivery_date').order('id');
   const [orders, cnt, itasks] = await Promise.all([q(qy), q(sb.from('ord_orders').select('status').in('status', ['fulfilled', 'new'])), q(sb.from('ord_tasks').select('*').eq('kind', 'inv').or(`done.eq.false,done_at.gte.${new Date(isoDay(0) + 'T00:00:00').toISOString().replace(/\.\d+Z$/, 'Z')}`).order('due_date').order('created_at'))]);
-  orders.forEach(o => { o.lines = o.ord_lines.filter(l => !l.removed).sort((a, b) => a.position - b.position); delete o.ord_lines; });
+  orders.forEach(o => { o.lines = o.ord_lines.filter(l => !l.removed).sort(byName); delete o.ord_lines; });
   const ids = orders.flatMap(o => o.lines.map(l => l.id));
   const [prices, pk, ils, rl] = I.tab === 'waiting' ? [{}, {}, [], []] : await Promise.all([pricesFor(ids), packingFor(ids),
     orders.length ? q(sb.from('ord_invoice_lines').select('order_id, item_id, qty, price').in('order_id', orders.map(o => o.id))) : [], q(sb.from('ord_price_rules').select('customer_id'))]);
@@ -1877,7 +1877,7 @@ async function invOpen(o) {
   const grpOf = x => item(x.item_id)?.packs_for || (isPack(x.item_id) ? listOf(x.item_id) : 'plain');
   const GORD = { plain: 0, beef: 1, chicken: 2 };
   const rank = x => { const it = item(x.item_id); return it?.packs_for && !it.packs_kind ? 0 : it?.packs_kind ? 2 : 1; };   // Chicken (meat), whole birds, butchered
-  const sortLines = L => L.map((x, i) => [x, i]).sort((a, b) => GORD[grpOf(a[0])] - GORD[grpOf(b[0])] || rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(a => a[0]);
+  const sortLines = L => L.map((x, i) => [x, i]).sort((a, b) => GORD[grpOf(a[0])] - GORD[grpOf(b[0])] || rank(a[0]) - rank(b[0]) || AZ(a[0].description || item(a[0].item_id)?.name, b[0].description || item(b[0].item_id)?.name) || a[1] - b[1]).map(a => a[0]);
   const needs = x => !optLine(x.item_id);   // must have qty + price; packing lines and the chicken meat line only if a price is given
   let lines = sortLines((saved.length ? saved.map(x => ({ ...x, qty: x.qty != null ? qf(x.qty) : '', price: x.price != null ? qf(x.price) : '', discount: x.discount != null ? qf(x.discount) : '' })) : fromOrder()));
   const lt = x => isNum(x.qty) && isNum(x.price) ? Math.round(Number(x.qty) * Number(x.price) * (1 - (isNum(x.discount) ? Number(x.discount) : 0) / 100) * 100) / 100 : null;
@@ -2119,7 +2119,7 @@ const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d
 const lineAmt = x => x.qty != null && x.price != null ? Math.round(Number(x.qty) * Number(x.price) * (1 - (Number(x.discount) || 0) / 100) * 100) / 100 : 0;
 async function loadFull(id) {
   const o = await q(sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').eq('id', id).single());
-  o.lines = o.ord_lines.sort((a, b) => a.position - b.position); delete o.ord_lines; return o;
+  o.lines = o.ord_lines.sort(byName); delete o.ord_lines; return o;
 }
 async function continueOrder(id) {
   const o = await loadFull(id);
@@ -2141,7 +2141,7 @@ async function dashScreen() {
     q(sb.from('ord_tasks').select('id, kind, due_date').eq('done', false)),
     q(sb.from('ord_orders').select('id, delivery_date, status, birds, ord_lines!ord_lines_order_id_fkey(id, item_id, qty_net, qty_sent, sent_unit, removed, position)').gte('delivery_date', from8)),
   ]);
-  [...open, ...done].forEach(o => { o.lines = o.ord_lines.filter(l => !l.removed).sort((a, b) => a.position - b.position); delete o.ord_lines; });
+  [...open, ...done].forEach(o => { o.lines = o.ord_lines.filter(l => !l.removed).sort(byName); delete o.ord_lines; });
   // money per week (last 8 weeks, invoiced orders)
   const wk = d => { const w = new Date(d + 'T12:00:00'); w.setDate(w.getDate() - ((w.getDay() + 6) % 7)); return w.toLocaleDateString('en-CA'); };
   const weeks = [...Array(8)].map((_, i) => weekStart(i - 7)), perWeek = Object.fromEntries(weeks.map(w => [w, 0]));
@@ -2215,7 +2215,7 @@ async function ordersScreen() {
   if (!adm) { open = open.filter(o => mineC.has(o.customer_id)); invd = invd.filter(o => mineC.has(o.customer_id)); }
   else if (H.rep) { open = open.filter(o => repOf(o) === H.rep); invd = invd.filter(o => repOf(o) === H.rep); }
   const all = [...open, ...invd];
-  all.forEach(o => { o.lines = o.ord_lines.filter(l => !l.removed).sort((x, y) => x.position - y.position); delete o.ord_lines; });
+  all.forEach(o => { o.lines = o.ord_lines.filter(l => !l.removed).sort(byName); delete o.ord_lines; });
   const tot = {}, priced = all.filter(o => o.status !== 'new');
   if (canPrice()) (await moneyLines(priced)).forEach(x => tot[x.order_id] = (tot[x.order_id] || 0) + lineAmt(x));
   $('#view').innerHTML = `
@@ -2319,7 +2319,7 @@ async function openNotices() {
 /* ================= REPORTING =================
    Everything is worked out in the browser from "facts": one per order line sent (packets / units, kg, resale) and
    one per invoice line of an invoiced order (£). Facts are filtered, grouped (group by + then by) and drawn. */
-const R = { range: 'l3m', from: '', to: '', cust: [], item: [], type: 'all', rep: '', g1: 'cust', g2: 'item', metric: 'amt', sort: 'auto', page: null, open: new Set(), views: null };
+const R = { range: 'l3m', from: '', to: '', cust: [], item: [], type: 'all', rep: '', g1: 'cust', g2: 'item', metric: 'amt', sort: 'az', page: null, open: new Set(), views: null };
 const RDIM = { cust: 'Customer', item: 'Item', type: 'Type', week: 'Week', month: 'Month', order: 'Order' };
 const RMET = { amt: '£ invoiced', kg: 'kg', packets: 'Packets' };
 const RTYPE = { plain: 'Plain', beef: 'Beef packing', chicken: 'Chicken packing' };
@@ -2352,7 +2352,7 @@ const fDay = ts => ts ? new Date(ts).toLocaleDateString('en-GB', { weekday: 'sho
 const rOrdItems = o => !o ? '' : [...new Set(o.lines.filter(l => !isPack(l.item_id) && !item(l.item_id)?.packs_for).map(l => item(l.item_id)?.name).filter(Boolean)),
   ...(o.lines.some(l => listOf(l.item_id) === 'beef') ? ['Packaged Beef'] : []), ...(o.lines.some(l => listOf(l.item_id) === 'chicken') ? ['Packaged Chicken'] : [])].join(', ');
 // items in a list: plain first, then each packing group with its Packaged line on top
-const rItemOrder = (rows, tie) => rows.sort((x, y) => ({ plain: 0, beef: 1, chicken: 2 }[x.type] - { plain: 0, beef: 1, chicken: 2 }[y.type]) || (item(y.k)?.packs_for ? 1 : 0) - (item(x.k)?.packs_for ? 1 : 0) || (tie ? tie(x, y) : y.amt - x.amt || y.packets - x.packets || y.kg - x.kg));
+const rItemOrder = (rows, tie) => rows.sort((x, y) => ({ plain: 0, beef: 1, chicken: 2 }[x.type] - { plain: 0, beef: 1, chicken: 2 }[y.type]) || (item(y.k)?.packs_for ? 1 : 0) - (item(x.k)?.packs_for ? 1 : 0) || (tie ? tie(x, y) : AZ(x.name, y.name)));
 const rIsPk = r => r.type !== 'plain' && !item(r.k)?.packs_for;
 // what was charged on a Packaged line, e.g. "320 chickens × £2.90"
 const rChg = r => { if (!item(r.k)?.packs_for) return ''; const L = r.facts.filter(f => f.inv); if (!L.length) return '';
@@ -2370,7 +2370,7 @@ async function rLoad(a, b) {
     orders = orders.concat(part); if (part.length < 1000) break;
   }
   orders = orders.filter(o => !cust(o.customer_id)?.is_test);   // the test customer is never in reports
-  orders.forEach(o => { o.lines = o.ord_lines.filter(l => !l.removed); delete o.ord_lines; });
+  orders.forEach(o => { o.lines = o.ord_lines.filter(l => !l.removed).sort(byName); delete o.ord_lines; });
   const sent = orders.filter(o => o.status !== 'new');
   const [il, rs] = await Promise.all([moneyLines(sent), resaleFor(sent.flatMap(o => o.lines.map(l => l.id)))]);
   const oById = new Map(orders.map(o => [o.id, o])), facts = [];
@@ -2396,13 +2396,14 @@ const rGroup = (facts, d) => { const M = new Map(); facts.forEach(f => { const k
   return [...M.entries()].map(([k, fs]) => ({ k, name: rName(d, k), type: fs[0].type, facts: fs, ...rAgg(fs) })); };
 const rSort = (rows, d, met) => rTime(d) ? rows.sort((x, y) => String(x.k).localeCompare(String(y.k), undefined, { numeric: true })) : rows.sort((x, y) => y[met] - x[met] || y.amt - x.amt || y.packets - x.packets || x.name.localeCompare(y.name));
 // sort chosen on the report (inside each group): A–Z, Z–A, £, kg, oldest / newest; 'auto' = biggest first, dates in order
-const RSORT = [['auto', 'Default'], ['az', 'A–Z'], ['za', 'Z–A'], ['amt', '£ high–low'], ['kg', 'Kg high–low'], ['old', 'Oldest first'], ['new', 'Newest first']];
+const RSORT = [['az', 'A–Z'], ['auto', 'Biggest first'], ['za', 'Z–A'], ['amt', '£ high–low'], ['kg', 'Kg high–low'], ['old', 'Oldest first'], ['new', 'Newest first']];
 const rFirst = r => r.facts.reduce((a, f) => !a || f.date < a ? f.date : a, ''), rLast = r => r.facts.reduce((a, f) => f.date > a ? f.date : a, '');
 const rCmp = (how, d) => {
   const nm = (x, y) => rTime(d) ? String(x.k).localeCompare(String(y.k), undefined, { numeric: true }) : x.name.localeCompare(y.name, undefined, { numeric: true, sensitivity: 'base' });
   return { az: nm, za: (x, y) => nm(y, x), amt: (x, y) => y.amt - x.amt || nm(x, y), kg: (x, y) => y.kg - x.kg || nm(x, y),
     old: (x, y) => rFirst(x).localeCompare(rFirst(y)) || nm(x, y), new: (x, y) => rLast(y).localeCompare(rLast(x)) || nm(y, x) }[how];
 };
+const rTie = () => R.sort === 'auto' ? (x, y) => y[R.metric] - x[R.metric] || AZ(x.name, y.name) : rCmp(R.sort, 'item');   // items inside their type group
 const rSortBy = (rows, d, met) => { const c = rCmp(R.sort, d); return c ? rows.sort(c) : rSort(rows, d, met); };
 const rVs = (now, before) => !before || Math.round(Math.abs(now - before) / before * 100) === 0 ? '' : `<s class="${now >= before ? 'up' : 'dn'}">${now >= before ? '▲' : '▼'} ${Math.round(Math.abs(now - before) / before * 100)}% vs before</s>`;
 
@@ -2418,8 +2419,8 @@ async function reportsScreen() {
   const T = rAgg(F), TP = rAgg(P);
   const g1 = R.g1, g2 = R.g2 === g1 ? '' : R.g2, met = R.metric;
   const rows = rSortBy(rGroup(F, g1), g1, met);
-  if (g1 === 'item' && R.sort !== 'auto') rItemOrder(rows, rCmp(R.sort, 'item'));
-  rows.forEach(r => { r.d = g1; r.subs = g2 ? rSortBy(rGroup(r.facts, g2), g2, met) : []; r.subs.forEach(x => x.d = g2); if (g2 !== 'item') return; rItemOrder(r.subs, rCmp(R.sort, 'item'));
+  if (g1 === 'item') rItemOrder(rows, rTie());
+  rows.forEach(r => { r.d = g1; r.subs = g2 ? rSortBy(rGroup(r.facts, g2), g2, met) : []; r.subs.forEach(x => x.d = g2); if (g2 !== 'item') return; rItemOrder(r.subs, rTie());
     r.subs.forEach(x => { const L = item(x.k)?.packs_for; if (!L) return; const g = r.subs.filter(y => y.type === L && !item(y.k)?.packs_for && pkdOf(y.k)?.id === x.k);
       x.packets = g.reduce((a, y) => a + y.packets, 0); x.kg = g.reduce((a, y) => a + y.kg, 0); x.resale = g.reduce((a, y) => a + y.resale, 0); }); });
   if (rows.length <= 3) rows.forEach(r => R.open.add(g1 + ':' + r.k));
@@ -2488,7 +2489,7 @@ async function reportsScreen() {
   document.querySelectorAll('[data-ord]').forEach(x => x.onclick = () => rOrder(D, Number(x.dataset.ord)));
   document.querySelectorAll('[data-dr]').forEach(x => x.onclick = () => { const fs = DR.get(x.dataset.dr); if (fs) rOrders(D, fs, x.closest('tr').querySelector('td').innerText.replace(/^[▾▸]\s*/, '').trim()); });
   document.querySelectorAll('[data-vw]').forEach(x => x.onclick = e => { if (e.target.closest('[data-vx]')) return; const v = R.views.find(y => y.id == x.dataset.vw); if (!v) return;
-    Object.assign(R, { range: 'l3m', from: '', to: '', cust: [], item: [], type: 'all', g1: 'cust', g2: 'item', metric: 'amt', sort: 'auto' }, v.spec); R.open.clear(); reportsScreen(); });
+    Object.assign(R, { range: 'l3m', from: '', to: '', cust: [], item: [], type: 'all', g1: 'cust', g2: 'item', metric: 'amt', sort: 'az' }, v.spec); R.open.clear(); reportsScreen(); });
   document.querySelectorAll('[data-vx]').forEach(x => x.onclick = () => safe(async () => { const v = R.views.find(y => y.id == x.dataset.vx);
     if (!confirm(`Delete the saved view “${v.name}”?`)) return; await q(sb.from('ord_report_views').delete().eq('id', v.id)); R.views = null; reportsScreen(); }));
   $('#r-save').onclick = () => { const { m, close } = modal(`<div class="mh"><h2>Save this view</h2><button class="mx">✕</button></div>
@@ -2698,7 +2699,7 @@ function rPdfTable(title, cols, flat, T, info, g1, g2, side = () => '') {
 }
 function rLinesSheet(D, F) {
   return [['Delivered', 'Order', 'Customer', 'Status', 'Invoice no.', 'Kind', 'Item', 'Type', 'Packets / units', 'Kg sent', 'Resale £', 'Invoice qty', 'Invoice unit', 'Price', 'Discount %', '£ invoiced'],
-    ...F.slice().sort((x, y) => x.date.localeCompare(y.date) || x.o - y.o || (x.inv ? 1 : 0) - (y.inv ? 1 : 0)).map(f => { const o = D.oById.get(f.o);
+    ...F.slice().sort((x, y) => x.date.localeCompare(y.date) || x.o - y.o || (x.inv ? 1 : 0) - (y.inv ? 1 : 0) || AZ(item(x.item)?.name, item(y.item)?.name)).map(f => { const o = D.oById.get(f.o);
       return [f.date, f.o, cust(f.cust)?.name || '', o.status, o.invoice_number || '', f.inv ? 'invoice line' : 'sent', f.inv ? (f.inv.description || item(f.item)?.name || '') : item(f.item)?.name || '', RTYPE[f.type],
         f.inv ? '' : f.packets, f.inv ? '' : Math.round(f.kg * 1000) / 1000, f.inv ? '' : (f.resale || ''), f.inv ? Number(f.inv.qty) : '', f.inv ? f.inv.unit : '', f.inv ? Number(f.inv.price) : '', f.inv ? Number(f.inv.discount) || '' : '', f.inv ? f.amt : '']; })];
 }
