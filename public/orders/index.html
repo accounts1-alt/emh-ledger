@@ -445,8 +445,8 @@
   .otab td.oitems { white-space: normal; color: #6b7497; font-size: 13px; min-width: 260px; max-width: 520px; }
   .otab { table-layout: fixed; min-width: 900px; } .otab th:nth-child(1) { width: 84px; } .otab th:nth-child(2) { width: 16%; } .otab th:nth-child(3), .otab th:nth-child(4) { width: 120px; }
   .otab th:nth-child(6) { width: 96px; } .otab th:nth-child(7) { width: 116px; } .otab th:nth-child(8) { width: 130px; } .otab td { overflow: hidden; text-overflow: ellipsis; } .otab td.oitems { min-width: 0; max-width: none; }
-  .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-bottom: 14px; align-items: start; }
-  .pgrid .pmv, .pgrid .pcard { margin: 0; } .pgrid .pmv { height: 100%; } .pgrid .pmv > .pcard { height: 100%; }
+  .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; margin-bottom: 14px; align-items: stretch; }
+  .pgrid .pmv, .pgrid .pcard { margin: 0; } .pgrid .pmv { align-items: stretch; } .pgrid .pmv > .pcard { height: auto; }
   .pcard { background: #fff; border: 1.5px solid #e6e9f4; padding: 0 0 10px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; }
   .pcard.late { border-color: #f3b4b6; }
   .pchd { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; background: #1d2a5b; color: #fff; padding: 12px 16px; }
@@ -616,6 +616,7 @@
     #print .pr-rep table:not(.rp) td { font-size: 9pt; border-bottom: 1px solid #e3e6f0; }
     #print .pr-foot { font-size: 8pt; color: #8a93ad; border-top: 1px solid #e3e6f0; padding-top: 6px; }
   }
+  .chrow td, .wrow.chrow { background: #eef3fe; }
   .chsum { background: #e8f0fe; color: #1d2a5b; border-radius: 10px; padding: 10px 14px; margin: 8px 0 12px; font-weight: 600; }
   .wrow.wtot { border-top: 2px solid #1d2a5b; }
   #print tr.pr-tot td { border-top: 1.5px solid #000; }
@@ -1133,6 +1134,8 @@ function chickInfo(o, lines = o.lines) {
 }
 const chickText = c => !c ? '' : `whole ${qf(c.whole)} · butchered ${c.cut == null ? '?' : qf(c.cut)}${c.total != null ? ` · total ${qf(c.total)}` : ''}`
   + (c.gross != null ? `  ·  weight ${qf(c.gross)} kg${Number(c.trays) ? ` − ${qf(c.trays)} trays` : ''} = ${qf(c.kg)} kg` : '');
+const chickKg = c => c?.gross != null ? `${qf(c.kg)} kg <span class="muted">(${qf(c.gross)}${Number(c.trays) ? ` − ${qf(c.trays)} trays` : ''})</span>` : '—';
+const chickSub = c => `whole ${qf(c.whole)} · butchered ${c.cut == null ? '?' : qf(c.cut)}`;
 const sentTotals = lines => { const L = lines.filter(l => !l.removed);
   return { packs: L.reduce((a, l) => a + (Number(l.packs_made) || 0), 0), kg: L.filter(l => l.sent_unit === 'kg').reduce((a, l) => a + (Number(l.qty_net) || 0), 0),
     trays: L.reduce((a, l) => a + (Number(l.trays) || 0), 0) }; };
@@ -1149,9 +1152,9 @@ function sentSummary(o) {
       ${showP ? `<td class="num">${p != null ? money(p) + '/' + per(l.sent_unit) : '—'}</td>
       <td class="num">${!l.removed && p != null && l.qty_net != null ? money(l.qty_net * p) : ''}</td>` : ''}</tr>`;
   }).join('');
-  const t = sentTotals(o.lines), ci = chickInfo(o);
-  return `<div class="card"><h2>What was sent</h2>${ci ? `<div class="chsum">🐔 Chickens: ${chickText(ci)}</div>` : ''}<table><thead><tr><th>Item</th><th class="num">Ordered</th><th class="num">Packets</th><th class="num">Sent</th>${showP ? '<th class="num">Price</th><th class="num">Total</th>' : ''}</tr></thead><tbody>${rows}
-    <tr class="tfoot"><td><b>Total</b></td><td></td><td class="num"><b>${qf(t.packs)}</b></td><td class="num"><b>${qf(Math.round(t.kg * 1000) / 1000)} kg</b></td>${showP ? '<td></td><td></td>' : ''}</tr></tbody></table></div>`;
+  const ci = chickInfo(o);
+  const chRow = ci ? `<tr class="chrow"><td><b>🐔 Chicken</b><div class="muted">${chickSub(ci)}</div></td><td class="num">${o.birds ? qf(o.birds) + ' chickens' : '—'}</td><td class="num">${ci.total != null ? qf(ci.total) : '—'}</td><td class="num">${chickKg(ci)}</td>${showP ? '<td></td><td></td>' : ''}</tr>` : '';
+  return `<div class="card"><h2>What was sent</h2><table><thead><tr><th>Item</th><th class="num">Ordered</th><th class="num">Packets</th><th class="num">Sent</th>${showP ? '<th class="num">Price</th><th class="num">Total</th>' : ''}</tr></thead><tbody>${chRow}${rows}</tbody></table></div>`;
 }
 function saveOrder() {
   safe(async () => {
@@ -1346,11 +1349,10 @@ async function printOrder(id) {
   $('#print').innerHTML = `<h1>${esc(cust(o.customer_id)?.name)}</h1>
     <div class="pr-sub">Order #${o.id} · prepare ${ukDate(o.prep_date)} · delivery ${ukDate(o.delivery_date)}</div>
     ${o.notes ? `<div class="pr-note">${esc(o.notes)}</div>` : ''}
-    ${chickInfo(o, lines) ? `<div class="pr-note">🐔 Chickens: ${chickText(chickInfo(o, lines))}</div>` : ''}
     <table><thead><tr><th>Item</th><th class="r">Ordered</th>${sent ? '<th class="r">Packets</th><th class="r">Sent</th><th class="r">Trays</th>' : ''}</tr></thead><tbody>
+    ${(c => c ? `<tr><td><b>Chicken</b><div class="pk">${chickSub(c)}</div></td><td class="r">${o.birds ? qf(o.birds) + ' chickens' : ''}</td>${sent ? `<td class="r">${c.total != null ? qf(c.total) : ''}</td><td class="r">${c.gross != null ? qf(c.kg) + ' kg' : ''}</td><td class="r">${c.gross != null && Number(c.trays) ? qf(c.trays) : ''}</td>` : ''}</tr>` : '')(chickInfo(o, lines))}
     ${lines.map(l => `<tr><td><b>${esc(item(l.item_id)?.name)}</b>${(pk[l.id] || []).map(r => `<div class="pk">${r.qty_planned != null ? qf(r.qty_planned) + ' × ' : ''}${esc(r.how)}${r.qty_packed != null ? ` — ${qf(r.qty_packed)} packed${r.weight != null ? ', ' + qf(r.weight) + ' kg' : ''}` : ''}</div>`).join('')}</td>
       <td class="r">${l.qty_ordered != null ? qf(l.qty_ordered) + ' ' + U(l.unit) : ''}</td>${sent ? `<td class="r">${l.packs_made != null ? qf(l.packs_made) : ''}</td><td class="r">${l.qty_sent != null ? qf(l.qty_sent) + ' ' + U(l.sent_unit) : ''}</td><td class="r">${l.trays || ''}</td>` : ''}</tr>`).join('')}
-    ${sent ? (() => { const t = sentTotals(lines); return `<tr class="pr-tot"><td><b>Total</b></td><td></td><td class="r"><b>${qf(t.packs)}</b></td><td class="r"><b>${qf(Math.round(t.kg * 1000) / 1000)} kg</b></td><td class="r"><b>${t.trays || ''}</b></td></tr>`; })() : ''}
     </tbody></table><div class="pr-foot">Em H Butchers · printed ${new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>`;
   const t = document.title; document.title = `Order ${o.id} - ${cust(o.customer_id)?.name || ''}`;   // becomes the PDF file name
   window.print(); document.title = t;
@@ -1762,15 +1764,14 @@ async function openDone(o) {
   const { m, close } = modal(`
     <div class="mh"><div><div class="mt">${esc(cust(o.customer_id)?.name)}</div><div class="ms">Order #${o.id} · delivery ${ukDate(o.delivery_date)} · done by ${esc(uname(o.fulfilled_by))}</div></div>
       <button class="pbtn" data-print="${o.id}">Print / PDF</button><button class="mx">✕</button></div>
-    ${chickInfo(o) ? `<div class="chsum">🐔 Chickens: ${chickText(chickInfo(o))}</div>` : ''}
     <div class="wl">
       <div class="wrow wh"><span>Item</span><span>Ordered</span><span>Packets</span><span>Sent kg</span><span>Trays</span></div>
+      ${(c => c ? `<div class="wrow chrow"><span class="wn"><b>🐔 Chicken</b><small class="muted" style="display:block">${chickSub(c)}</small></span><span class="wo">${o.birds ? qf(o.birds) : '—'}</span><span>${c.total != null ? qf(c.total) : '—'}</span><span>${c.gross != null ? qf(c.kg) : '—'}</span><span>${c.gross != null ? qf(c.trays || 0) : ''}</span></div>` : '')(chickInfo(o))}
       ${o.lines.map(l => `<div class="wrow"><span class="wn">${esc(item(l.item_id)?.name)}<span class="tgs">${tagHtml(l)}</span></span>
         <span class="wo">${l.added_by_ops ? '—' : `${qf(l.qty_ordered)} ${U(l.unit)}`}</span>
         <span>${l.removed || l.packs_made == null ? '—' : qf(l.packs_made)}</span><span>${l.removed ? '—' : qf(l.qty_sent)}</span><span>${l.removed ? '' : l.trays || 0}</span></div>
         ${(pk[l.id] || []).length ? `<div class="wpk">${pk[l.id].map(r => `<div class="wpkr d"><span>${r.qty_planned != null ? qf(r.qty_planned) + ' × ' : ''}${esc(r.how)}</span><b>${r.qty_packed != null ? qf(r.qty_packed) + ' packed' : '—'}${r.weight != null ? ' · ' + qf(r.weight) + ' kg' : ''}${prs[r.id] != null ? ' · ' + money(prs[r.id]) : ''}</b></div>`).join('')}</div>` : ''}
         ${rs[l.id] != null ? `<div class="wrs"><span>Resale price (total)</span><b>${money(rs[l.id])}</b></div>` : ''}`).join('')}
-      ${(() => { const t = sentTotals(o.lines); return `<div class="wrow wtot"><span class="wn"><b>Total</b></span><span></span><span><b>${qf(t.packs)}</b></span><span><b>${qf(Math.round(t.kg * 1000) / 1000)}</b></span><span><b>${t.trays}</b></span></div>`; })()}
     </div>
     <div class="mf"><button class="mbtn go" data-c>Close</button></div>`);   // reopening is only for an admin, on the Ordering page
   m.querySelector('.mx').onclick = close; m.querySelector('[data-c]').onclick = close;
@@ -2401,16 +2402,19 @@ async function rLoad(a, b) {
     facts.push({ o: o.id, cust: o.customer_id, date: o.delivery_date, item: l.item_id, type: rType(l.item_id), packets, kg, resale: rs[l.id] != null ? Number(rs[l.id]) : 0, amt: 0, birds: 0, line: l });
   }));
   // chickens sent per order (whole + butchered from the packed parts) – kept on the order's first chicken line
+  const meatIt = PKD2('chicken', null);
   sent.forEach(o => { const ch = o.lines.filter(l => listOf(l.item_id) === 'chicken'); if (!ch.length) return;
-    const c = cutUp(o.birds, ch.map(l => ({ item_id: l.item_id, packs: l.packs_made }))), f = facts.find(x => x.line?.id === ch[0].id);
+    const c = cutUp(o.birds, ch.map(l => ({ item_id: l.item_id, packs: l.packs_made })));
+    const f = meatIt ? { o: o.id, cust: o.customer_id, date: o.delivery_date, item: meatIt.id, type: 'chicken', packets: 0, kg: Number(o.chicken_kg) || 0, resale: 0, amt: 0, birds: 0, meat: true } : facts.find(x => x.line?.id === ch[0].id);
+    if (meatIt) facts.push(f);
     if (f && c.cut != null) f.birds = c.whole + c.cut; });
   il.forEach(x => { const o = oById.get(x.order_id); if (!o || o.status !== 'invoiced' || x.price == null || x.price === '' || (isPack(x.item_id) && !Number(x.price))) return;   // unpriced (packing) lines are not charged
     facts.push({ o: o.id, cust: o.customer_id, date: o.delivery_date, item: x.item_id, type: rType(x.item_id), packets: 0, kg: 0, resale: 0, amt: lineAmt(x), inv: x }); });
   RDATA = { key, a, b, pa, orders, oById, facts };
   return RDATA;
 }
-const rAgg = list => { const r = { orders: new Set(), packets: 0, kg: 0, amt: 0, resale: 0, ikg: 0, iamt: 0, birds: 0 };
-  list.forEach(f => { r.orders.add(f.o); r.packets += f.packets; r.birds += f.birds || 0; r.kg += f.kg; r.amt += f.amt; r.resale += f.resale;
+const rAgg = list => { const r = { orders: new Set(), packets: 0, kg: 0, mkg: 0, amt: 0, resale: 0, ikg: 0, iamt: 0, birds: 0 };
+  list.forEach(f => { r.orders.add(f.o); r.packets += f.packets; r.birds += f.birds || 0; if (f.meat) r.mkg += f.kg; else r.kg += f.kg; r.amt += f.amt; r.resale += f.resale;
     if (f.inv && f.inv.unit === 'kg' && Number(f.inv.price) > 0) { r.ikg += Number(f.inv.qty) || 0; r.iamt += f.amt; } });
   return r; };
 const rGroup = (facts, d) => { const M = new Map(); facts.forEach(f => { const k = rKey(d, f); if (!M.has(k)) M.set(k, []); M.get(k).push(f); });
@@ -2442,7 +2446,7 @@ async function reportsScreen() {
   const rows = rSortBy(rGroup(F, g1), g1, met);
   if (g1 === 'item') rItemOrder(rows, rTie());
   rows.forEach(r => { r.d = g1; r.subs = g2 ? rSortBy(rGroup(r.facts, g2), g2, met) : []; r.subs.forEach(x => x.d = g2); if (g2 !== 'item') return; rItemOrder(r.subs, rTie());
-    r.subs.forEach(x => { const L = item(x.k)?.packs_for; if (!L) return; const g = r.subs.filter(y => y.type === L && !item(y.k)?.packs_for && pkdOf(y.k)?.id === x.k);
+    r.subs.forEach(x => { const L = item(x.k)?.packs_for; if (!L || isMeat(x.k)) return;   // the Chicken row keeps its own weighed kg const g = r.subs.filter(y => y.type === L && !item(y.k)?.packs_for && pkdOf(y.k)?.id === x.k);
       x.packets = g.reduce((a, y) => a + y.packets, 0); x.kg = g.reduce((a, y) => a + y.kg, 0); x.resale = g.reduce((a, y) => a + y.resale, 0); }); });
   if (rows.length <= 3) rows.forEach(r => R.open.add(g1 + ':' + r.k));
   const chip = (k, t, on, attr) => `<button class="chip ${on ? 'on' : ''}" ${attr}="${k}">${t}</button>`;
@@ -2453,6 +2457,7 @@ async function reportsScreen() {
   const cols = [...(g1 === 'order' ? [] : [['Orders', r => r.orders.size, '', r => r.orders.size]]),
     ...(withItems ? [['Packets / units', r => isIt(r) && r.packets ? n0(r.packets) : '', '', r => isIt(r) && r.packets ? r.packets : '']] : T.birds ? [['Chickens', r => r.birds ? n0(r.birds) : '', '', r => r.birds || '']] : []),
     ['Kg sent', r => r.kg ? n3(r.kg) : '', '', r => r.kg ? Math.round(r.kg * 1000) / 1000 : ''],
+    ...(T.mkg ? [['Chicken kg', r => r.mkg ? n3(r.mkg) : '', '', r => r.mkg ? Math.round(r.mkg * 1000) / 1000 : '']] : []),
     ...(T.resale ? [['Resale £', r => r.resale ? m2(r.resale) : '', '', r => r.resale ? Math.round(r.resale * 100) / 100 : '']] : []),
     ...(withItems ? [['£/kg', r => isIt(r) && r.ikg && r.iamt ? money(r.iamt / r.ikg) : '', '', r => isIt(r) && r.ikg && r.iamt ? Math.round(r.iamt / r.ikg * 100) / 100 : '']] : []),
     ['£ invoiced', r => `<b>${m2(r.amt)}</b>`, 'rsep', r => Math.round(r.amt * 100) / 100]];
@@ -2605,11 +2610,10 @@ function rOrderTable(D, ids, facts) {
 /* one order: every line sent and its invoice */
 function rOrder(D, id) {
   const o = D.oById.get(id); if (!o) return;
-  const fs = D.facts.filter(f => f.o === id), sent = fs.filter(f => !f.inv), inv = fs.filter(f => f.inv), r = rAgg(fs);
+  const fs = D.facts.filter(f => f.o === id), sent = fs.filter(f => !f.inv).sort((x, y) => (y.meat ? 1 : 0) - (x.meat ? 1 : 0)), inv = fs.filter(f => f.inv), r = rAgg(fs);
   const { m, close } = modal(`<div class="mh"><div><h2>${esc(cust(o.customer_id)?.name)}</h2><div class="muted">Order #${id} · delivered ${ukDate(o.delivery_date)}${o.status === 'invoiced' ? ` · invoice ${esc(o.invoice_number || '')}` : ' · not invoiced yet'}</div></div><button class="mx">✕</button></div>
-    ${chickInfo(o) ? `<div class="chsum">🐔 Chickens: ${chickText(chickInfo(o))}</div>` : ''}
     <div class="sech">Sent</div><div class="otw"><table class="otab rt"><thead><tr><th>Item</th><th>Type</th><th class="num">Ordered</th><th class="num">Packets / units</th><th class="num">Kg</th><th class="num">Resale £</th></tr></thead><tbody>
-      ${sent.map(f => `<tr><td>${esc(item(f.item)?.name)}</td><td class="muted">${RTYPE[f.type]}</td><td class="num">${f.line.qty_ordered != null ? qf(f.line.qty_ordered) + ' ' + U(f.line.unit) : '—'}</td><td class="num">${f.packets ? qf(f.packets) : '—'}</td><td class="num">${f.kg ? qf(f.kg) : '—'}</td><td class="num">${f.resale ? money(f.resale) : '—'}</td></tr>`).join('')}
+      ${sent.map(f => `<tr><td>${esc(item(f.item)?.name)}</td><td class="muted">${RTYPE[f.type]}</td><td class="num">${f.meat ? (o.birds ? qf(o.birds) + ' chickens' : '—') : f.line.qty_ordered != null ? qf(f.line.qty_ordered) + ' ' + U(f.line.unit) : '—'}</td><td class="num">${f.packets ? qf(f.packets) : '—'}</td><td class="num">${f.kg ? qf(f.kg) : '—'}</td><td class="num">${f.resale ? money(f.resale) : '—'}</td></tr>`).join('')}
       <tr class="tfoot"><td><b>Total</b></td><td></td><td></td><td class="num">${n0(r.packets)}</td><td class="num">${n3(r.kg)}</td><td class="num">${r.resale ? money(r.resale) : ''}</td></tr></tbody></table></div>
     ${inv.length ? `<div class="sech" style="margin-top:14px">Invoice</div><div class="otw"><table class="otab rt"><thead><tr><th>Line</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Disc.</th><th class="num">Total</th></tr></thead><tbody>
       ${inv.map(f => `<tr><td>${esc(f.inv.description || item(f.item)?.name)}</td><td class="num">${qf(f.inv.qty)} ${f.inv.unit === 'kg' ? 'kg' : f.inv.unit === 'pack' ? 'packets' : 'units'}</td><td class="num">${money(f.inv.price)}</td><td class="num">${Number(f.inv.discount) ? qf(f.inv.discount) + '%' : ''}</td><td class="num">${money(f.amt)}</td></tr>`).join('')}
