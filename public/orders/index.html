@@ -616,6 +616,9 @@
     #print .pr-rep table:not(.rp) td { font-size: 9pt; border-bottom: 1px solid #e3e6f0; }
     #print .pr-foot { font-size: 8pt; color: #8a93ad; border-top: 1px solid #e3e6f0; padding-top: 6px; }
   }
+  .chsum { background: #e8f0fe; color: #1d2a5b; border-radius: 10px; padding: 10px 14px; margin: 8px 0 12px; font-weight: 600; }
+  .wrow.wtot { border-top: 2px solid #1d2a5b; }
+  #print tr.pr-tot td { border-top: 1.5px solid #000; }
   .hide { display: none !important; }
 </style>
 </head>
@@ -1122,6 +1125,17 @@ function drawChick() {
   box.querySelector('[data-hide]').onclick = () => { if ((O.birds || appItems('chicken').some(i => packLine(i.id))) && !confirm('Remove the chickens from this order?')) return; appItems('chicken').forEach(i => setPackets(i.id, '')); O.birds = null; O.showChick = false; const n = O.notes; drawOrder(); $('#o-notes').value = n; };
   check();
 }
+// chickens on an order: whole + butchered (from what was packed) + the weight line entered on Pack & weigh
+function chickInfo(o, lines = o.lines) {
+  const ch = (lines || []).filter(l => !l.removed && listOf(l.item_id) === 'chicken'); if (!ch.length) return null;
+  const c = cutUp(o.birds, ch.map(l => ({ item_id: l.item_id, packs: l.packs_made ?? l.qty_ordered })));
+  return { ...c, total: c.cut != null ? c.whole + c.cut : null, gross: o.chicken_gross, trays: o.chicken_trays, kg: o.chicken_kg };
+}
+const chickText = c => !c ? '' : `whole ${qf(c.whole)} · butchered ${c.cut == null ? '?' : qf(c.cut)}${c.total != null ? ` · total ${qf(c.total)}` : ''}`
+  + (c.gross != null ? `  ·  weight ${qf(c.gross)} kg${Number(c.trays) ? ` − ${qf(c.trays)} trays` : ''} = ${qf(c.kg)} kg` : '');
+const sentTotals = lines => { const L = lines.filter(l => !l.removed);
+  return { packs: L.reduce((a, l) => a + (Number(l.packs_made) || 0), 0), kg: L.filter(l => l.sent_unit === 'kg').reduce((a, l) => a + (Number(l.qty_net) || 0), 0),
+    trays: L.reduce((a, l) => a + (Number(l.trays) || 0), 0) }; };
 function sentSummary(o) {
   const showP = canPrice();
   const rows = o.lines.map(l => {
@@ -1130,11 +1144,14 @@ function sentSummary(o) {
     const rv = o.resale?.[l.id];
     return `<tr><td>${esc(item(l.item_id)?.name)} ${tagHtml(l)}${pkx ? `<div class="muted">Packing: ${pkx}</div>` : ''}${rv != null && role === 'admin' ? `<div class="muted">Resale price: ${money(rv)}</div>` : ''}</td>
       <td class="num">${l.added_by_ops ? '—' : qf(l.qty_ordered) + ' ' + U(l.unit)}</td>
+      <td class="num">${l.removed || l.packs_made == null ? '—' : qf(l.packs_made)}</td>
       <td class="num">${l.removed ? (l.moved_to ? '→ #' + l.moved_to : '—') : qf(l.qty_net) + ' ' + U(l.sent_unit) + (l.trays > 0 ? ` <span class="muted">(${qf(l.qty_sent)} − ${l.trays} trays)</span>` : '')}</td>
       ${showP ? `<td class="num">${p != null ? money(p) + '/' + per(l.sent_unit) : '—'}</td>
       <td class="num">${!l.removed && p != null && l.qty_net != null ? money(l.qty_net * p) : ''}</td>` : ''}</tr>`;
   }).join('');
-  return `<div class="card"><h2>What was sent</h2><table><thead><tr><th>Item</th><th class="num">Ordered</th><th class="num">Sent</th>${showP ? '<th class="num">Price</th><th class="num">Total</th>' : ''}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const t = sentTotals(o.lines), ci = chickInfo(o);
+  return `<div class="card"><h2>What was sent</h2>${ci ? `<div class="chsum">🐔 Chickens: ${chickText(ci)}</div>` : ''}<table><thead><tr><th>Item</th><th class="num">Ordered</th><th class="num">Packets</th><th class="num">Sent</th>${showP ? '<th class="num">Price</th><th class="num">Total</th>' : ''}</tr></thead><tbody>${rows}
+    <tr class="tfoot"><td><b>Total</b></td><td></td><td class="num"><b>${qf(t.packs)}</b></td><td class="num"><b>${qf(Math.round(t.kg * 1000) / 1000)} kg</b></td>${showP ? '<td></td><td></td>' : ''}</tr></tbody></table></div>`;
 }
 function saveOrder() {
   safe(async () => {
@@ -1329,9 +1346,11 @@ async function printOrder(id) {
   $('#print').innerHTML = `<h1>${esc(cust(o.customer_id)?.name)}</h1>
     <div class="pr-sub">Order #${o.id} · prepare ${ukDate(o.prep_date)} · delivery ${ukDate(o.delivery_date)}</div>
     ${o.notes ? `<div class="pr-note">${esc(o.notes)}</div>` : ''}
+    ${chickInfo(o, lines) ? `<div class="pr-note">🐔 Chickens: ${chickText(chickInfo(o, lines))}</div>` : ''}
     <table><thead><tr><th>Item</th><th class="r">Ordered</th>${sent ? '<th class="r">Packets</th><th class="r">Sent</th><th class="r">Trays</th>' : ''}</tr></thead><tbody>
     ${lines.map(l => `<tr><td><b>${esc(item(l.item_id)?.name)}</b>${(pk[l.id] || []).map(r => `<div class="pk">${r.qty_planned != null ? qf(r.qty_planned) + ' × ' : ''}${esc(r.how)}${r.qty_packed != null ? ` — ${qf(r.qty_packed)} packed${r.weight != null ? ', ' + qf(r.weight) + ' kg' : ''}` : ''}</div>`).join('')}</td>
       <td class="r">${l.qty_ordered != null ? qf(l.qty_ordered) + ' ' + U(l.unit) : ''}</td>${sent ? `<td class="r">${l.packs_made != null ? qf(l.packs_made) : ''}</td><td class="r">${l.qty_sent != null ? qf(l.qty_sent) + ' ' + U(l.sent_unit) : ''}</td><td class="r">${l.trays || ''}</td>` : ''}</tr>`).join('')}
+    ${sent ? (() => { const t = sentTotals(lines); return `<tr class="pr-tot"><td><b>Total</b></td><td></td><td class="r"><b>${qf(t.packs)}</b></td><td class="r"><b>${qf(Math.round(t.kg * 1000) / 1000)} kg</b></td><td class="r"><b>${t.trays || ''}</b></td></tr>`; })() : ''}
     </tbody></table><div class="pr-foot">Em H Butchers · printed ${new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>`;
   const t = document.title; document.title = `Order ${o.id} - ${cust(o.customer_id)?.name || ''}`;   // becomes the PDF file name
   window.print(); document.title = t;
@@ -1743,6 +1762,7 @@ async function openDone(o) {
   const { m, close } = modal(`
     <div class="mh"><div><div class="mt">${esc(cust(o.customer_id)?.name)}</div><div class="ms">Order #${o.id} · delivery ${ukDate(o.delivery_date)} · done by ${esc(uname(o.fulfilled_by))}</div></div>
       <button class="pbtn" data-print="${o.id}">Print / PDF</button><button class="mx">✕</button></div>
+    ${chickInfo(o) ? `<div class="chsum">🐔 Chickens: ${chickText(chickInfo(o))}</div>` : ''}
     <div class="wl">
       <div class="wrow wh"><span>Item</span><span>Ordered</span><span>Packets</span><span>Sent kg</span><span>Trays</span></div>
       ${o.lines.map(l => `<div class="wrow"><span class="wn">${esc(item(l.item_id)?.name)}<span class="tgs">${tagHtml(l)}</span></span>
@@ -1750,6 +1770,7 @@ async function openDone(o) {
         <span>${l.removed || l.packs_made == null ? '—' : qf(l.packs_made)}</span><span>${l.removed ? '—' : qf(l.qty_sent)}</span><span>${l.removed ? '' : l.trays || 0}</span></div>
         ${(pk[l.id] || []).length ? `<div class="wpk">${pk[l.id].map(r => `<div class="wpkr d"><span>${r.qty_planned != null ? qf(r.qty_planned) + ' × ' : ''}${esc(r.how)}</span><b>${r.qty_packed != null ? qf(r.qty_packed) + ' packed' : '—'}${r.weight != null ? ' · ' + qf(r.weight) + ' kg' : ''}${prs[r.id] != null ? ' · ' + money(prs[r.id]) : ''}</b></div>`).join('')}</div>` : ''}
         ${rs[l.id] != null ? `<div class="wrs"><span>Resale price (total)</span><b>${money(rs[l.id])}</b></div>` : ''}`).join('')}
+      ${(() => { const t = sentTotals(o.lines); return `<div class="wrow wtot"><span class="wn"><b>Total</b></span><span></span><span><b>${qf(t.packs)}</b></span><span><b>${qf(Math.round(t.kg * 1000) / 1000)}</b></span><span><b>${t.trays}</b></span></div>`; })()}
     </div>
     <div class="mf"><button class="mbtn go" data-c>Close</button></div>`);   // reopening is only for an admin, on the Ordering page
   m.querySelector('.mx').onclick = close; m.querySelector('[data-c]').onclick = close;
@@ -2586,6 +2607,7 @@ function rOrder(D, id) {
   const o = D.oById.get(id); if (!o) return;
   const fs = D.facts.filter(f => f.o === id), sent = fs.filter(f => !f.inv), inv = fs.filter(f => f.inv), r = rAgg(fs);
   const { m, close } = modal(`<div class="mh"><div><h2>${esc(cust(o.customer_id)?.name)}</h2><div class="muted">Order #${id} · delivered ${ukDate(o.delivery_date)}${o.status === 'invoiced' ? ` · invoice ${esc(o.invoice_number || '')}` : ' · not invoiced yet'}</div></div><button class="mx">✕</button></div>
+    ${chickInfo(o) ? `<div class="chsum">🐔 Chickens: ${chickText(chickInfo(o))}</div>` : ''}
     <div class="sech">Sent</div><div class="otw"><table class="otab rt"><thead><tr><th>Item</th><th>Type</th><th class="num">Ordered</th><th class="num">Packets / units</th><th class="num">Kg</th><th class="num">Resale £</th></tr></thead><tbody>
       ${sent.map(f => `<tr><td>${esc(item(f.item)?.name)}</td><td class="muted">${RTYPE[f.type]}</td><td class="num">${f.line.qty_ordered != null ? qf(f.line.qty_ordered) + ' ' + U(f.line.unit) : '—'}</td><td class="num">${f.packets ? qf(f.packets) : '—'}</td><td class="num">${f.kg ? qf(f.kg) : '—'}</td><td class="num">${f.resale ? money(f.resale) : '—'}</td></tr>`).join('')}
       <tr class="tfoot"><td><b>Total</b></td><td></td><td></td><td class="num">${n0(r.packets)}</td><td class="num">${n3(r.kg)}</td><td class="num">${r.resale ? money(r.resale) : ''}</td></tr></tbody></table></div>
