@@ -2446,7 +2446,8 @@ async function reportsScreen() {
   const rows = rSortBy(rGroup(F, g1), g1, met);
   if (g1 === 'item') rItemOrder(rows, rTie());
   rows.forEach(r => { r.d = g1; r.subs = g2 ? rSortBy(rGroup(r.facts, g2), g2, met) : []; r.subs.forEach(x => x.d = g2); if (g2 !== 'item') return; rItemOrder(r.subs, rTie());
-    r.subs.forEach(x => { const L = item(x.k)?.packs_for; if (!L || isMeat(x.k)) return;   // the Chicken row keeps its own weighed kg const g = r.subs.filter(y => y.type === L && !item(y.k)?.packs_for && pkdOf(y.k)?.id === x.k);
+    r.subs.forEach(x => { const L = item(x.k)?.packs_for; if (!L || isMeat(x.k)) return;   // the Chicken row keeps its own weighed kg
+      const g = r.subs.filter(y => y.type === L && !item(y.k)?.packs_for && pkdOf(y.k)?.id === x.k);
       x.packets = g.reduce((a, y) => a + y.packets, 0); x.kg = g.reduce((a, y) => a + y.kg, 0); x.resale = g.reduce((a, y) => a + y.resale, 0); }); });
   if (rows.length <= 3) rows.forEach(r => R.open.add(g1 + ':' + r.k));
   const chip = (k, t, on, attr) => `<button class="chip ${on ? 'on' : ''}" ${attr}="${k}">${t}</button>`;
