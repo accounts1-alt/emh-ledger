@@ -1893,7 +1893,7 @@ async function invOpen(o) {
     const out = [], ln = (it, qty, per) => { const r = pl.get(it.id), u = r?.per || per;
       return { item_id: it.id, description: it.name, qty: qty == null || qty === '' || isNaN(qty) ? '' : qf(r3(qty)), unit: u, price: r ? qf(r.price) : '', kind: 'line' }; };
     live.filter(l => !isPack(l.item_id)).forEach(l => {
-      const r = pl.get(l.item_id), per = r?.per || 'kg';
+      const r = pl.get(l.item_id), per = r?.per || (isFlav(l.item_id) ? 'unit' : 'kg');   // flavoured items are charged per packet
       const packs = l.packs_made != null ? Number(l.packs_made) : l.unit === 'units' && !l.added_by_ops ? Number(l.qty_ordered) : null;
       const qty = per === 'kg' ? kgOf(l) : packs;
       const price = r ? qf(r.price) : isNum(l.price) && per === 'kg' ? qf(l.price) : '';
