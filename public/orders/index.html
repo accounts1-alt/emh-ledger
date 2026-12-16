@@ -616,6 +616,7 @@
     #print .pr-rep table:not(.rp) td { font-size: 9pt; border-bottom: 1px solid #e3e6f0; }
     #print .pr-foot { font-size: 8pt; color: #8a93ad; border-top: 1px solid #e3e6f0; padding-top: 6px; }
   }
+  .isub { font-size: 12.5px; color: #6b7497; font-weight: 600; margin-top: 2px; }
   .chrow td, .wrow.chrow { background: #eef3fe; }
   .chsum { background: #e8f0fe; color: #1d2a5b; border-radius: 10px; padding: 10px 14px; margin: 8px 0 12px; font-weight: 600; }
   .wrow.wtot { border-top: 2px solid #1d2a5b; }
@@ -876,7 +877,9 @@ async function loadPackWords() {
 }
 const isPreset = t => PRESETS.some(p => p.text.trim().toLowerCase() === (t || '').trim().toLowerCase());
 /* ---- the app's own item lists ---- */
-const LISTS = { plain: 'Plain items', beef: 'Beef packing', chicken: 'Chicken packing' };
+const LISTS = { plain: 'Plain items', beef: 'Beef packing', chicken: 'Chicken packing', flavoured: 'Flavoured items' };
+const isFlav = id => listOf(id) === 'flavoured';
+const isPkLike = id => isPack(id) || isFlav(id);   // entered as packets (+ optional kg and resale): beef / chicken packing and flavoured items
 const listOf = id => item(id)?.list || 'xero';
 const isPack = id => ['beef', 'chicken'].includes(listOf(id));
 const PKD2 = (L, kind) => items.find(i => i.packs_for === L && (i.packs_kind || null) === (kind || null));
@@ -952,13 +955,14 @@ async function orderScreen(id) {
   }
   O.showBeef = O.lines.some(l => listOf(l.item_id) === 'beef' && !l.added_by_ops);
   O.showChick = !!O.birds || O.lines.some(l => listOf(l.item_id) === 'chicken' && !l.added_by_ops);
-  if (!O.lines.some(l => ['plain', 'xero'].includes(listOf(l.item_id)) && !l.added_by_ops) && !O.showBeef && !O.showChick) O.lines.push({ item_id: null, qty_ordered: '', unit: '' });
+  O.showFlav = O.lines.some(l => isFlav(l.item_id) && !l.added_by_ops);
+  if (!O.lines.some(l => ['plain', 'xero'].includes(listOf(l.item_id)) && !l.added_by_ops) && !O.showBeef && !O.showChick && !O.showFlav) O.lines.push({ item_id: null, qty_ordered: '', unit: '' });
   try { const r = await q(sb.from('ord_lines').select('item_id, unit').not('unit', 'is', null).order('id', { ascending: false }).limit(3000)); LAST_UNIT = {}; r.forEach(x => { if (!LAST_UNIT[x.item_id]) LAST_UNIT[x.item_id] = x.unit; }); } catch {}
   drawOrder();
 }
 /* Copy last order: bring back this customer's previous order (items, quantities, chickens, notes) */
 // the customer's last order of each kind: plain items, beef packing, chicken packing
-const kindOf = id => { const L = listOf(id); return L === 'beef' || L === 'chicken' ? L : 'plain'; };
+const kindOf = id => { const L = listOf(id); return L === 'beef' || L === 'chicken' || L === 'flavoured' ? L : 'plain'; };
 async function lastOrdersFor(cid) {
   const rows = await q(sb.from('ord_orders').select('id, delivery_date, birds, ord_lines!ord_lines_order_id_fkey(item_id, removed, added_by_ops, qty_ordered)').eq('customer_id', cid).order('id', { ascending: false }).limit(40));
   const out = {};
@@ -973,7 +977,7 @@ async function copyOrder(fromId, kind) {
   const keep = kind ? O.lines.filter(l => !l.added_by_ops && l.item_id && kindOf(l.item_id) !== kind) : [];   // copying one kind keeps the other kinds already entered
   O.lines = [...keep, ...ls.map(l => ({ item_id: l.item_id, qty_ordered: qf(l.qty_ordered), unit: l.unit || '' }))];
   if (!kind || kind === 'chicken') O.birds = src.birds;
-  O.showBeef = O.lines.some(l => listOf(l.item_id) === 'beef'); O.showChick = !!O.birds || O.lines.some(l => listOf(l.item_id) === 'chicken');
+  O.showBeef = O.lines.some(l => listOf(l.item_id) === 'beef'); O.showChick = !!O.birds || O.lines.some(l => listOf(l.item_id) === 'chicken'); O.showFlav = O.lines.some(l => isFlav(l.item_id));
   if (!O.lines.some(l => ['plain', 'xero'].includes(listOf(l.item_id)))) O.lines.push({ item_id: null, qty_ordered: '', unit: '' });
   if (!O.notes && src.notes && !/^Rest of order #/.test(src.notes)) O.notes = src.notes;
   drawOrder();
@@ -996,9 +1000,11 @@ function drawOrder() {
     <div class="osec"><div class="osh"><b>Items</b></div><div id="o-lines"></div>
       <div class="actions"><button class="btn" id="o-add">+ Add item</button>
         ${o.showBeef ? '' : '<button class="btn tplb" id="o-beef">+ Beef packing sheet</button>'}
-        ${o.showChick ? '' : '<button class="btn tplb" id="o-chick">+ Chickens</button>'}</div></div>
+        ${o.showChick ? '' : '<button class="btn tplb" id="o-chick">+ Chickens</button>'}
+        ${o.showFlav ? '' : '<button class="btn tplb" id="o-flav">+ Flavoured items sheet</button>'}</div></div>
     <div id="o-beefbox"></div>
     <div id="o-chickbox"></div>
+    <div id="o-flavbox"></div>
     <label>Notes for processing</label><textarea id="o-notes">${esc(o.notes)}</textarea>
     <div class="actions">
       <button class="big" id="o-save">${o.id ? 'Save changes' : 'Save order'}</button>
@@ -1010,25 +1016,26 @@ function drawOrder() {
   ${o.id && o.status !== 'new' ? sentSummary(o) : ''}
   ${o.id ? '<div class="card" id="o-hist"><h2>History</h2><p class="muted">Loading…</p></div>' : ''}`;
   combo($('#c-cust'), { list: () => isAdmin() ? customers : myCustomers(), value: o.customer_id, placeholder: 'Type customer name…', addWord: 'customer', onAdd: isAdmin() ? newCustomer : null,
-    onPick: id => { o.customer_id = id; showCopy(); drawBeef(); drawChick(); const f = document.querySelector('#o-lines .c input'); if (f && !O.lines.some(l => l.item_id)) f.focus(); } });
+    onPick: id => { o.customer_id = id; showCopy(); drawBeef(); drawChick(); drawFlav(); const f = document.querySelector('#o-lines .c input'); if (f && !O.lines.some(l => l.item_id)) f.focus(); } });
   const showCopy = () => safe(async () => {
     const bar = $('#o-copy'); if (!bar || !o.customer_id || locked || o.id) return;
-    const last = await lastOrdersFor(o.customer_id), K = [['plain', 'plain order'], ['beef', 'beef packing'], ['chicken', 'chicken packing']].filter(([k]) => last[k]);
+    const last = await lastOrdersFor(o.customer_id), K = [['plain', 'plain order'], ['beef', 'beef packing'], ['chicken', 'chicken packing'], ['flavoured', 'flavoured items']].filter(([k]) => last[k]);
     if (!K.length) { bar.classList.add('hide'); return; }
     bar.classList.remove('hide');
     bar.innerHTML = `<span class="muted">↺ Copy last:</span>${K.map(([k, t]) => `<button class="btn" data-cp="${k}">${t} <span class="muted">#${last[k].id} · ${ukDate(last[k].delivery_date)}</span></button>`).join('')}`;
     bar.querySelectorAll('[data-cp]').forEach(b => b.onclick = () => safe(async () => { const k = b.dataset.cp;
-      if (O.lines.some(l => l.item_id && kindOf(l.item_id) === k) && !confirm(`Replace the ${k === 'plain' ? 'plain items' : k + ' packing'} you have entered with the last one?`)) return;
+      if (O.lines.some(l => l.item_id && kindOf(l.item_id) === k) && !confirm(`Replace the ${k === 'plain' ? 'plain items' : k === 'flavoured' ? 'flavoured items' : k + ' packing'} you have entered with the last one?`)) return;
       await copyOrder(last[k].id, k);
     }));
   });
   if (o.customer_id) showCopy();
-  drawLines(); drawBeef(); drawChick();
+  drawLines(); drawBeef(); drawChick(); drawFlav();
   $('#o-prep').oninput = e => o.prep_date = e.target.value;
   $('#o-del').oninput = e => { o.delivery_date = e.target.value; if (o.prep_date > o.delivery_date) { o.prep_date = o.delivery_date; $('#o-prep').value = o.prep_date; } };
   $('#o-notes').oninput = e => o.notes = e.target.value;
   $('#o-add').onclick = () => { o.lines.push({ item_id: null, qty_ordered: '', unit: '' }); drawLines(true); };
   $('#o-beef')?.addEventListener('click', () => { o.showBeef = true; const n = o.notes; drawOrder(); $('#o-notes').value = n; $('#o-beefbox').scrollIntoView({ block: 'nearest' }); });
+  $('#o-flav')?.addEventListener('click', () => { o.showFlav = true; const n = o.notes; drawOrder(); $('#o-notes').value = n; $('#o-flavbox').scrollIntoView({ block: 'nearest' }); });
   $('#o-chick')?.addEventListener('click', () => { o.showChick = true; const n = o.notes; drawOrder(); $('#o-notes').value = n; $('#o-birds')?.focus(); });
   $('#o-save').onclick = saveOrder;
   if ($('#o-dropdraft')) $('#o-dropdraft').onclick = () => { if (!confirm('Throw away this draft?')) return; dropDraft(); O.saved = true; orderScreen(null); };
@@ -1086,7 +1093,7 @@ function sheet(list, attr) {
   // this customer's packing items (+ the ones for every customer); anything already on the order always shows
   const all = appItems(list), mine = all.filter(i => forCust(i, O.customer_id) || packLine(i.id));
   let its = O.sheetAll ? all : mine;
-  const add = isAdmin() ? `<input class="shnew" data-new="${list}" placeholder="+ New ${list} packing item – type the name and press Enter">` : '';
+  const add = isAdmin() ? `<input class="shnew" data-new="${list}" placeholder="+ New ${list === 'flavoured' ? 'flavoured' : list + ' packing'} item – type the name and press Enter">` : '';
   if (!all.length) return `<div class="muted">No ${LISTS[list].toLowerCase()} items yet.</div>${add}`;
   const more = all.length - mine.length;
   return `<div class="shtools"><input class="shfind" data-find placeholder="🔍 Type to find">
@@ -1111,6 +1118,17 @@ function drawBeef() {
   wireNew(box, drawBeef); wireSheet(box, drawBeef);
   box.querySelectorAll('[data-bp]').forEach(i => i.oninput = () => { setPackets(Number(i.dataset.it), i.value.trim()); i.closest('.shr').classList.toggle('on', !!packLine(Number(i.dataset.it))); tot(); });
   box.querySelector('[data-hide]').onclick = () => { if (appItems('beef').some(i => packLine(i.id)) && !confirm('Remove the beef packing from this order?')) return; appItems('beef').forEach(i => setPackets(i.id, '')); O.showBeef = false; const n = O.notes; drawOrder(); $('#o-notes').value = n; };
+  tot();
+}
+function drawFlav() {
+  const box = $('#o-flavbox'); if (!box) return; if (!O.showFlav) { box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="osec"><div class="osh"><b>Flavoured items</b> <span class="muted">packets of each</span>
+    <button class="link" data-hide style="margin-left:auto">hide</button></div>${sheet('flavoured', 'data-fp')}
+    <div class="muted" data-tot style="margin-top:6px"></div></div>`;
+  const tot = () => { const n = appItems('flavoured').reduce((a, i) => a + (Number(packLine(i.id)?.qty_ordered) || 0), 0); box.querySelector('[data-tot]').textContent = n ? `${qf(n)} packets` : ''; };
+  wireNew(box, drawFlav); wireSheet(box, drawFlav);
+  box.querySelectorAll('[data-fp]').forEach(i => i.oninput = () => { setPackets(Number(i.dataset.it), i.value.trim()); i.closest('.shr').classList.toggle('on', !!packLine(Number(i.dataset.it))); tot(); });
+  box.querySelector('[data-hide]').onclick = () => { if (appItems('flavoured').some(i => packLine(i.id)) && !confirm('Remove the flavoured items from this order?')) return; appItems('flavoured').forEach(i => setPackets(i.id, '')); O.showFlav = false; const n = O.notes; drawOrder(); $('#o-notes').value = n; };
   tot();
 }
 function drawChick() {
@@ -1230,11 +1248,11 @@ async function procScreen() {
     return `<button class="pcard ${o.prep_date < today ? 'late' : ''}" data-o="${o.id}"><div class="pchd"><span class="pname">${esc(cust(o.customer_id)?.name)}</span><span class="pnum">#${o.id}</span></div>
       <div class="pflags">${!o.seen_at ? '<span class="tg tg-new">new</span>' : ''}${o.prep_date < today ? `<span class="tg tg-late">late · ${ukDate(o.prep_date)}</span>` : ''}${o.birds ? `<span class="pbird">🐔 ${qf(o.birds)} chickens</span>` : ''}${w ? `<span class="pcw">${w}/${live.length} weighed</span>` : ''}${o.ready_at ? '<span class="tg tg-rdy">📣 ready for delivery</span>' : ''}</div>
       <div class="pcl">${(() => { const row = l => `<div class="${l.qty_sent != null || l.packs_made != null ? 'ok' : ''}"><span>${l.qty_sent != null || l.packs_made != null ? '✓ ' : ''}${esc(item(l.item_id)?.name)}</span><b>${qf(l.qty_ordered)} ${U(l.unit)}</b></div>`;
-        return live.filter(l => !isPack(l.item_id)).map(row).join('') + ['beef', 'chicken'].map(L => { const g = live.filter(l => listOf(l.item_id) === L); if (!g.length) return '';
+        return live.filter(l => !isPkLike(l.item_id)).map(row).join('') + ['beef', 'chicken', 'flavoured'].map(L => { const g = live.filter(l => listOf(l.item_id) === L); if (!g.length) return '';
           if (L === 'chicken') { const wh = g.reduce((a, l) => a + (Number(l.packs_made ?? l.qty_ordered) || 0) * wholePer(l.item_id), 0);
             const done = g.some(l => l.packs_made != null), cu = done ? cutUp(o.birds, g.map(l => ({ item_id: l.item_id, packs: l.packs_made }))).cut : o.birds ? Math.max(0, Number(o.birds) - wh) : null;
             return `<div class="pgh"><span>🐔 Chickens<small> · whole ${qf(wh)} · butchered ${cu == null ? '?' : qf(cu)}</small></span><b>${done && cu != null ? qf(wh + cu) : o.birds ? qf(o.birds) : ''}</b></div>` + g.map(row).join(''); }
-          return `<div class="pgh"><span>📦 ${esc(PKD(L)?.name || LISTS[L])}</span><b>${qf(g.reduce((a, l) => a + (Number(l.qty_ordered) || 0), 0))} packets</b></div>` + g.map(row).join(''); }).join(''); })()}</div>${o.notes ? `<div class="pcnote">${esc(o.notes)}</div>` : ''}</button>`;
+          return `<div class="pgh"><span>${L === 'flavoured' ? '🌶 ' + LISTS[L] : '📦 ' + esc(PKD(L)?.name || LISTS[L])}</span><b>${qf(g.reduce((a, l) => a + (Number(l.qty_ordered) || 0), 0))} packets</b></div>` + g.map(row).join(''); }).join(''); })()}</div>${o.notes ? `<div class="pcnote">${esc(o.notes)}</div>` : ''}</button>`;
   };
   const taskRow = t => `<div class="ptask ${t.done ? 'done' : ''}"><button class="tick" data-t="${t.id}" data-dn="${t.done ? 1 : 0}" aria-label="${t.done ? 'Untick' : 'Tick'}"><span class="cbx">${t.done ? '✓' : ''}</span></button>
       <span class="ttx" data-seen="${!t.seen_at && !t.done ? t.id : ''}">${esc(t.text)}${!t.seen_at && !t.done ? ' <span class="tg tg-new">new</span>' : ''}${t.due_date < today ? ` · <b class="late-t">${ukDate(t.due_date)}</b>` : ''}</span></div>`;
@@ -1420,7 +1438,7 @@ function labelReader(m, lines, plan, onFill, cid) {
     const extra = used.filter(x => !x.to && !x.add), added = used.filter(x => x.add);
     const ignored = result.filter(x => !x.use && !x.dupe);
     const dupes = result.filter(x => x.dupe);
-    const onOrder = new Set(lines.filter(l => !l.mode).map(l => l.newItem)), packL = ['beef', 'chicken'].filter(L => lines.some(l => !l.mode && listOf(l.newItem) === L));
+    const onOrder = new Set(lines.filter(l => !l.mode).map(l => l.newItem)), packL = ['beef', 'chicken', 'flavoured'].filter(L => lines.some(l => !l.mode && listOf(l.newItem) === L));
     const addOpts = packL.map(L => `<optgroup label="Add to the order – ${LISTS[L]}">${appItems(L).filter(i => !onOrder.has(i.id)).map(i => `<option value="add:${i.id}">${esc(i.name)}</option>`).join('')}</optgroup>`).join('');
     const opts = sel => `<option value="">– not on this order –</option>` + T.map(t => `<option value="${t.key}" ${t.key === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
     box.innerHTML = `<div class="lbh"><b>Labels read</b> <span class="muted">${used.length} subtotal label${used.length === 1 ? '' : 's'} · <span data-lbst>${statusTxt()}</span></span></div>
@@ -1471,17 +1489,17 @@ function labelReader(m, lines, plan, onFill, cid) {
   const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r({ error: { message: 'timed out' } }), ms))]);
   const statusTxt = () => { const n = k => photos.filter(p => st.get(p) === k).length, rd = n('reading'), dn = n('done'), fl = n('fail'), wait = photos.filter(p => !st.has(p)).length;
     return rd || wait ? `⏳ reading ${rd + wait} sheet${rd + wait === 1 ? '' : 's'}… ${dn ? `(${dn} done)` : ''} – about a minute each, all at the same time` : fl ? `${dn} read · ⚠ ${fl} could not be read` : photos.length ? `✓ all ${dn} sheet${dn === 1 ? '' : 's'} read` : 'add every subtotal sheet'; };
-  const thumbs = canRemove => photos.map((p, i) => { const k = st.get(p) || 'reading', n = (cache.get(p) || []).filter(x => x.kind === 'subtotal' || x.kind === 'handwritten').length;
+  const thumbs = canRemove => photos.map((p, i) => { const k = st.get(p) || 'reading', n = (cache.get(p) || []).filter(x => x.kind === 'subtotal' || x.kind === 'handwritten' || x.kind === 'receipt').length;
     return `<span class="lbt s-${k}"><img src="data:image/jpeg;base64,${p}" alt=""><i class="lbb">${k === 'done' ? `✓ ${n}` : k === 'fail' ? '⚠' : '⏳'}</i>${k === 'fail' && !canRemove ? `<button class="lbr" data-retry="${i}">try again</button>` : ''}<button data-rmph="${i}" aria-label="Remove photo">✕</button></span>`; }).join('');
   const paint = () => { const e = box.querySelector('[data-lbst]'); if (e) e.textContent = statusTxt(); box.querySelectorAll('.lbt').forEach((t, i) => { const p = photos[i]; if (!p) return; const k = st.get(p) || 'reading';
-    t.className = 'lbt s-' + k; const b = t.querySelector('.lbb'); if (b) b.textContent = k === 'done' ? '✓ ' + (cache.get(p) || []).filter(x => x.kind === 'subtotal' || x.kind === 'handwritten').length : k === 'fail' ? '⚠' : '⏳'; }); };
+    t.className = 'lbt s-' + k; const b = t.querySelector('.lbb'); if (b) b.textContent = k === 'done' ? '✓ ' + (cache.get(p) || []).filter(x => x.kind === 'subtotal' || x.kind === 'handwritten' || x.kind === 'receipt').length : k === 'fail' ? '⚠' : '⏳'; }); };
   // build the list from every sheet read so far, keeping what was already chosen by hand
   const rebuild = () => {
     const T = targets(), before = new Map((result || []).map(x => [x.key, x])), seen = new Set(), okP = photos.filter(p => cache.has(p));
     if (!okP.length) { result = null; draw(); return; }
-    result = okP.flatMap((p, pi) => (cache.get(p) || []).map((x, k) => ({ ...x, photo: pi, key: p.length + ':' + p.slice(2000, 2060) + '#' + k }))).map((x, i) => {
-      const use = (x.kind === 'subtotal' || x.kind === 'handwritten') && !x.crossed_out && (x.kg != null || x.packets != null);   // hand-written count without a weight still counts
-      const sig = [normName(x.name), x.packets, x.kg, x.total].join('|');
+    result = okP.flatMap((p, pi) => (cache.get(p) || []).map((x, k) => ({ ...x, photo: pi, line: k, key: p.length + ':' + p.slice(2000, 2060) + '#' + k }))).map((x, i) => {
+      const use = (x.kind === 'subtotal' || x.kind === 'handwritten' || x.kind === 'receipt') && !x.crossed_out && (x.kg != null || x.packets != null);   // hand-written count without a weight still counts
+      const sig = [x.kind === 'receipt' ? 'r' + x.line : '', normName(x.name), x.packets, x.kg, x.total].join('|');   // a till slip can list the same item twice: only the same line on another photo is a repeat
       const dupe = use && seen.has(sig); if (use) seen.add(sig);
       const to = use ? findTarget(x, T) : '';
       const r = { ...x, i, use: use && !dupe, dupe, to, add: use && !to && x.add_item_id ? x.add_item_id : undefined };
@@ -1494,7 +1512,7 @@ function labelReader(m, lines, plan, onFill, cid) {
     const todo = photos.filter(p => !st.has(p));
     if (!todo.length) return;
     const T = targets();
-    const onO = new Set(lines.filter(l => !l.mode).map(l => l.newItem)), pL = ['beef', 'chicken'].filter(L => lines.some(l => !l.mode && listOf(l.newItem) === L));
+    const onO = new Set(lines.filter(l => !l.mode).map(l => l.newItem)), pL = ['beef', 'chicken', 'flavoured'].filter(L => lines.some(l => !l.mode && listOf(l.newItem) === L));
     const extra = [...pL.flatMap(L => appItems(L).filter(i => forCust(i, cid))), ...appItems('plain').filter(i => !i.packs_for)].filter(i => !onO.has(i.id)).map(i => ({ name: i.name, item_id: i.id }));
     const expect = T.map(t => ({ name: t.name, item_id: t.item_id, how: t.how }));
     todo.forEach(p => st.set(p, 'reading')); paint(); running++;
@@ -1529,7 +1547,7 @@ async function openWeigh(o) {
   lines.forEach(l => { l.w = l.qty_sent != null ? qf(l.qty_sent) : ''; l.t = String(l.trays || 0); l.mode = l.removed ? 'deleted' : null; l.newItem = l.item_id; l.pm = l.packs_made != null ? qf(l.packs_made) : '';
     l.pack = (pk[l.id] || []).map(r => ({ id: r.id, planned: r.qty_planned, how: r.how, packed: r.qty_packed != null ? qf(r.qty_packed) : '', kg: r.weight != null ? qf(r.weight) : '', rp: prs[r.id] != null ? String(Number(prs[r.id])) : '' }));
     l.rv = rs[l.id] != null ? String(Number(rs[l.id])) : ''; });
-  const isPk = l => ['beef', 'chicken'].includes(listOf(l.newItem));   // beef / chicken packing lines: packets, kg, resale
+  const isPk = l => ['beef', 'chicken', 'flavoured'].includes(listOf(l.newItem));   // beef / chicken packing + flavoured items: packets, kg, resale
   // a packing item not sent last time is just empty now (not 'deleted'): it can be filled in again, or sent later
   lines.forEach(l => { if (isPk(l) && l.mode === 'deleted') l.mode = null; });
   const hasChick = !!o.birds || lines.some(l => listOf(l.item_id) === 'chicken'), hasBeef = lines.some(l => listOf(l.item_id) === 'beef');
@@ -1574,7 +1592,7 @@ async function openWeigh(o) {
   const totals = () => {
     const live = lines.filter(l => !l.mode), sum = f => Math.round(live.filter(f).reduce((a, l) => a + netOf(l), 0) * 1000) / 1000;
     const all = sum(() => true), b = sum(l => listOf(l.newItem) === 'beef'), c = sum(l => listOf(l.newItem) === 'chicken');
-    ['beef', 'chicken'].forEach(L => { const g = live.filter(l => listOf(l.newItem) === L), n = v => Math.round(v * 1000) / 1000;
+    ['beef', 'chicken', 'flavoured'].forEach(L => { const g = live.filter(l => listOf(l.newItem) === L), n = v => Math.round(v * 1000) / 1000;
       const P = m.querySelector(`[data-psp="${L}"]`); if (!P) return;   // beef only: the chicken line is typed in
       P.textContent = qf(n(g.reduce((a, l) => a + (Number(l.pm) || 0), 0))) + ' pk'; m.querySelector(`[data-psk="${L}"]`).textContent = qf(n(g.reduce((a, l) => a + (isNum(l.w) ? Number(l.w) : 0), 0))) + ' kg';
       const rv = g.reduce((a, l) => a + (isNum(l.rv) ? Number(l.rv) : 0), 0); m.querySelector(`[data-psr="${L}"]`).textContent = rv ? money(rv) : '';
@@ -1588,12 +1606,12 @@ async function openWeigh(o) {
   };
   const pmCls = l => !isNum(l.pm) || l.added_by_ops ? '' : Number(l.pm) === Number(l.qty_ordered) ? 'match' : 'diff';
   function drawPacks() {
-    pgs.innerHTML = ['beef', 'chicken'].map(list => {
+    pgs.innerHTML = ['beef', 'chicken', 'flavoured'].map(list => {
       const rows = lines.map((l, ix) => [l, ix]).filter(([l]) => listOf(l.newItem) === list);
       if (!rows.length) return '';
       const head = list === 'chicken'
         ? `<div class="wpgr wpsum wpch"><span class="wn">🐔 Chickens</span><span class="wcn"><small>Whole</small><b data-chw></b></span><span class="wcn"><small>Butchered</small><b data-chb></b></span><label class="wcn"><small>Weight kg</small><input class="nav" data-chg inputmode="decimal" value="${esc(CH.g)}"></label><label class="wcn"><small>Trays</small><input class="nav" data-cht inputmode="numeric" value="${esc(CH.t)}"></label></div>`
-        : `<div class="wpgr wpsum"><span class="wn">📦 ${esc(PKD(list)?.name || LISTS[list])}</span><span></span><span data-psp="${list}"></span><span data-psk="${list}"></span><span data-psr="${list}"></span></div>`;
+        : `<div class="wpgr wpsum"><span class="wn">${list === 'flavoured' ? '🌶' : '📦'} ${esc(list === 'flavoured' ? LISTS[list] : PKD(list)?.name || LISTS[list])}</span><span></span><span data-psp="${list}"></span><span data-psk="${list}"></span><span data-psr="${list}"></span></div>`;
       return `<div class="wpg">${head}<div class="wpgr wpgh"><span>${LISTS[list]}</span><span>Ordered</span><span>Packets</span><span>Kg <i>(optional)</i></span><span>Resale £ <i>(optional)</i></span></div>
         ${rows.map(([l, ix]) => `<div class="wpgr"><span class="wn">${esc(item(l.newItem)?.name)}${l.added_by_ops ? ' <span class="tg tg-add">added</span>' : ''}${l.id && !l.added_by_ops && !l.later ? ` <button class="lk wpl" data-pl="${ix}" title="Send the rest on a new order">send later</button>` : ''}</span><span class="wo">${l.added_by_ops ? '—' : qf(l.qty_ordered)}</span>
           <input class="wpm nav ${pmCls(l)}" data-ix="${ix}" inputmode="numeric" value="${esc(l.pm)}"><input class="wpw nav" data-ix="${ix}" inputmode="decimal" value="${esc(l.w)}"><input class="wrv nav" data-ix="${ix}" inputmode="decimal" value="${esc(l.rv)}"></div>
@@ -1675,7 +1693,7 @@ async function openWeigh(o) {
   m.querySelector('[data-bkg]')?.addEventListener('input', e => bkg = e.target.value.trim());
   m.querySelector('[data-fkg]')?.addEventListener('input', e => fkg = e.target.value.trim());
   if (m.querySelector('[data-rs]')) m.querySelector('[data-rs]').onclick = e => { resaleOn = !resaleOn; const b = e.currentTarget; b.classList.toggle('on', resaleOn); b.querySelector('b').textContent = resaleOn ? 'ON' : 'OFF'; draw(); };
-  combo(m.querySelector('.ac'), { list: () => [...appItems('plain').filter(i => !i.packs_for), ...appItems('beef'), ...appItems('chicken')], value: null, clear: true, placeholder: '+ Add item', addWord: 'plain item', onAdd: n => newItem(n, 'plain'),
+  combo(m.querySelector('.ac'), { list: () => [...appItems('plain').filter(i => !i.packs_for), ...appItems('beef'), ...appItems('chicken'), ...appItems('flavoured')], value: null, clear: true, placeholder: '+ Add item', addWord: 'plain item', onAdd: n => newItem(n, 'plain'),
     onPick: id => { lines.push({ id: null, item_id: id, newItem: id, added_by_ops: true, w: '', t: '0', mode: null, pack: [], rv: '' }); draw(lines.length - 1); } });
   m.querySelector('.mbox').addEventListener('click', e => { if (!e.target.closest('.dots')) m.querySelectorAll('.dm').forEach(x => x.classList.add('hide')); });
   m.querySelector('.mx').onclick = close; m.querySelector('[data-c]').onclick = close;
@@ -1896,8 +1914,12 @@ async function invOpen(o) {
     }
     return out;
   };
-  const grpOf = x => item(x.item_id)?.packs_for || (isPack(x.item_id) ? listOf(x.item_id) : 'plain');
-  const GORD = { plain: 0, beef: 1, chicken: 2 };
+  const grpOf = x => item(x.item_id)?.packs_for || (isPack(x.item_id) || isFlav(x.item_id) ? listOf(x.item_id) : 'plain');
+  const GORD = { plain: 0, beef: 1, chicken: 2, flavoured: 3 };
+  // flavoured items: what was sent, under the line (packets · kg)
+  const flavNote = id => { const g = live.filter(l => l.item_id === id); if (!g.length) return '';
+    const pk = g.reduce((a, l) => a + (Number(l.packs_made) || 0), 0), kg = g.reduce((a, l) => a + (kgOf(l) || 0), 0);
+    return `<div class="isub">${qf(pk)} packets · ${kg ? qf(Math.round(kg * 1000) / 1000) + ' kg' : '— kg'}</div>`; };
   const rank = x => { const it = item(x.item_id); return it?.packs_for && !it.packs_kind ? 0 : it?.packs_kind ? 2 : 1; };   // Chicken (meat), whole birds, butchered
   const sortLines = L => L.map((x, i) => [x, i]).sort((a, b) => GORD[grpOf(a[0])] - GORD[grpOf(b[0])] || rank(a[0]) - rank(b[0]) || AZ(a[0].description || item(a[0].item_id)?.name, b[0].description || item(b[0].item_id)?.name) || a[1] - b[1]).map(a => a[0]);
   const needs = x => !optLine(x.item_id);   // must have qty + price; packing lines and the chicken meat line only if a price is given
@@ -1923,13 +1945,13 @@ async function invOpen(o) {
   const sums = () => { m.querySelector('[data-tot]').textContent = money(tot()); const n = lines.filter(x => needs(x) ? !isNum(x.qty) || !isNum(x.price) : isNum(x.price) && !isNum(x.qty)).length;
     m.querySelector('[data-miss]').textContent = edit && n ? `${n} line${n > 1 ? 's' : ''} still need${n > 1 ? '' : 's'} a ${lines.some(x => needs(x) && !isNum(x.price)) ? 'price' : 'quantity'}` : ''; };
   const draw = () => {
-    const GN = { plain: 'Items', beef: 'Beef', chicken: 'Chicken' };
+    const GN = { plain: 'Items', beef: 'Beef', chicken: 'Chicken', flavoured: 'Flavoured items' };
     let lastG = null;
     box.innerHTML = lines.map((x, i) => { const bad = needs(x) ? !isNum(x.qty) || !isNum(x.price) : isNum(x.price) && !isNum(x.qty), g = grpOf(x);
       let head = '';
       if (g !== lastG) { lastG = g; const sub = lines.filter(y => grpOf(y) === g).reduce((a, y) => a + (lt(y) ?? 0), 0);
         head = `<tr class="igh"><td colspan="5">${GN[g]}</td><td class="num">${sub ? money(sub) : ''}</td><td></td></tr>`; }
-      return head + `<tr class="${bad && edit ? 'bad' : ''} ${g !== 'plain' && needs(x) ? 'pkd' : ''} ${g !== 'plain' && !needs(x) && !isNum(x.price) ? 'nc' : ''}"><td><b>${esc(x.description || item(x.item_id)?.name || '')}</b></td>
+      return head + `<tr class="${bad && edit ? 'bad' : ''} ${g !== 'plain' && needs(x) ? 'pkd' : ''} ${g !== 'plain' && !needs(x) && !isNum(x.price) ? 'nc' : ''}"><td><b>${esc(x.description || item(x.item_id)?.name || '')}</b>${isFlav(x.item_id) ? flavNote(x.item_id) : ''}</td>
         <td class="num">${edit ? `<input class="qin" data-q="${i}" inputmode="decimal" placeholder="qty" value="${esc(x.qty)}">` : esc(x.qty)}</td>
         <td>${edit ? unitSel(x.unit, i) : unitW(x.unit)}</td>
         <td class="num">${edit ? `<span class="pfx">£</span><input class="price" data-p="${i}" inputmode="decimal" placeholder="${needs(x) ? 'price?' : '—'}" value="${esc(x.price)}"><span class="pfx sfx">${perW(x.unit)}</span>` : money(x.price) + ' ' + perW(x.unit)}</td>
@@ -1950,7 +1972,7 @@ async function invOpen(o) {
     m.querySelector('[data-c]').onclick = close;
     return;
   }
-  combo(m.querySelector('[data-addl]'), { list: () => [...appItems('plain'), ...appItems('beef'), ...appItems('chicken')], value: null, clear: true, placeholder: '+ Add a line', addWord: 'plain item', onAdd: n => newItem(n, 'plain'),
+  combo(m.querySelector('[data-addl]'), { list: () => [...appItems('plain'), ...appItems('beef'), ...appItems('chicken'), ...appItems('flavoured')], value: null, clear: true, placeholder: '+ Add a line', addWord: 'plain item', onAdd: n => newItem(n, 'plain'),
     onPick: id => { const r = pl.get(id), nx = { item_id: id, description: item(id)?.name || '', qty: '', unit: r?.per || 'kg', price: r ? qf(r.price) : '', kind: 'line' };
       lines = sortLines([...lines, nx]); draw(); box.querySelector(`[data-q="${lines.indexOf(nx)}"]`)?.focus(); } });
   m.querySelector('[data-dall]').oninput = e => { const v = e.target.value.trim(); lines.forEach(x => x.discount = v); draw(); };
@@ -2065,7 +2087,7 @@ let LK = { tab: 'items', sel: new Set() };
 async function linksScreen() {
   await loadLists(); await xeroStatus();
   const xcat = () => items.filter(i => i.list === 'xero' && !i.orphaned && i.active !== false);
-  const appAll = [...appItems('plain'), ...appItems('beef'), ...appItems('chicken')];
+  const appAll = [...appItems('plain'), ...appItems('beef'), ...appItems('chicken'), ...appItems('flavoured')];
   const custRows = customers.filter(c => !c.orphaned && c.active !== false && !c.is_test).sort((a, b) => a.name.localeCompare(b.name));
   V().innerHTML = `<div class="card"><h2>Xero links</h2>
     <p class="muted">Each item and customer is linked to Xero once. On the invoice, items linked to the same Xero item become one line.</p>
@@ -2344,10 +2366,10 @@ async function openNotices() {
 const R = { range: 'l3m', from: '', to: '', cust: [], item: [], type: 'all', rep: '', g1: 'cust', g2: 'item', metric: 'amt', sort: 'az', page: null, open: new Set(), views: null };
 const RDIM = { cust: 'Customer', item: 'Item', type: 'Type', week: 'Week', month: 'Month', order: 'Order' };
 const RMET = { amt: '£ invoiced', kg: 'kg', packets: 'Packets' };
-const RTYPE = { plain: 'Plain', beef: 'Beef packing', chicken: 'Chicken packing' };
+const RTYPE = { plain: 'Plain', beef: 'Beef packing', chicken: 'Chicken packing', flavoured: 'Flavoured' };
 const RCOL = ['#1d2a5b', '#ff6b5b', '#5b8def', '#14a073', '#f5b942', '#b9c0d4'];
 let RDATA = null;
-const rType = id => { const it = item(id); return it?.packs_for || (['beef', 'chicken'].includes(it?.list) ? it.list : 'plain'); };
+const rType = id => { const it = item(id); return it?.packs_for || (['beef', 'chicken', 'flavoured'].includes(it?.list) ? it.list : 'plain'); };
 const rWeek = d => { const w = new Date(d + 'T12:00:00'); w.setDate(w.getDate() - ((w.getDay() + 6) % 7)); return w.toLocaleDateString('en-CA'); };
 const rRange = () => {
   const y = new Date().getFullYear();
@@ -2374,8 +2396,8 @@ const fDay = ts => ts ? new Date(ts).toLocaleDateString('en-GB', { weekday: 'sho
 const rOrdItems = o => !o ? '' : [...new Set(o.lines.filter(l => !isPack(l.item_id) && !item(l.item_id)?.packs_for).map(l => item(l.item_id)?.name).filter(Boolean)),
   ...(o.lines.some(l => listOf(l.item_id) === 'beef') ? ['Packaged Beef'] : []), ...(o.lines.some(l => listOf(l.item_id) === 'chicken') ? ['Packaged Chicken'] : [])].join(', ');
 // items in a list: plain first, then each packing group with its Packaged line on top
-const rItemOrder = (rows, tie) => rows.sort((x, y) => ({ plain: 0, beef: 1, chicken: 2 }[x.type] - { plain: 0, beef: 1, chicken: 2 }[y.type]) || (item(y.k)?.packs_for ? 1 : 0) - (item(x.k)?.packs_for ? 1 : 0) || (tie ? tie(x, y) : AZ(x.name, y.name)));
-const rIsPk = r => r.type !== 'plain' && !item(r.k)?.packs_for;
+const rItemOrder = (rows, tie) => rows.sort((x, y) => ({ plain: 0, beef: 1, chicken: 2, flavoured: 3 }[x.type] - { plain: 0, beef: 1, chicken: 2, flavoured: 3 }[y.type]) || (item(y.k)?.packs_for ? 1 : 0) - (item(x.k)?.packs_for ? 1 : 0) || (tie ? tie(x, y) : AZ(x.name, y.name)));
+const rIsPk = r => (r.type === 'beef' || r.type === 'chicken') && !item(r.k)?.packs_for;
 // what was charged on a Packaged line, e.g. "320 chickens × £2.90"
 const rChg = r => { if (!item(r.k)?.packs_for) return ''; const L = r.facts.filter(f => f.inv); if (!L.length) return '';
   const u = [...new Set(L.map(f => f.inv.unit))], q = L.reduce((a, f) => a + (Number(f.inv.qty) || 0), 0), pr = [...new Set(L.map(f => Number(f.inv.price)))];
@@ -2603,7 +2625,7 @@ function rOrders(D, facts, label) {
 function rOrderTable(D, ids, facts) {
   return `<div class="otw"><table class="otab rt"><thead><tr><th>Order</th><th>Delivered</th><th>Customer</th><th>Items</th><th class="num">Packets / units</th><th class="num">Kg</th><th class="num">£</th><th>Invoice</th></tr></thead><tbody>
     ${ids.map(id => { const o = D.oById.get(id), fs = facts.filter(f => f.o === id), r = rAgg(fs), its = fs.filter(f => !f.inv);
-      const plain = its.filter(f => f.type === 'plain').map(f => item(f.item)?.name), pk = ['beef', 'chicken'].map(L => [L, its.filter(f => f.type === L).length]).filter(([, n]) => n);
+      const plain = its.filter(f => f.type === 'plain' || f.type === 'flavoured').map(f => item(f.item)?.name), pk = ['beef', 'chicken'].map(L => [L, its.filter(f => f.type === L).length]).filter(([, n]) => n);
       return `<tr class="rrow" data-ro="${id}"><td><b>#${id}</b></td><td>${ukDate(o.delivery_date)}</td><td>${esc(cust(o.customer_id)?.name)}</td><td>${esc([...plain.slice(0, 2), ...pk.map(([L, n]) => `${n} ${L} packing`)].join(' + ') + (plain.length > 2 ? ` +${plain.length - 2}` : ''))}</td>
         <td class="num">${n0(r.packets)}</td><td class="num">${n3(r.kg)}</td><td class="num">${r.amt ? money(r.amt) : '—'}</td>
         <td>${o.status === 'invoiced' ? `<span class="tg rinv">${esc(o.invoice_number || 'invoiced')}</span>` : '<span class="tg rful">to invoice</span>'}</td></tr>`; }).join('')}</tbody></table></div>`;
@@ -2802,7 +2824,7 @@ async function setupScreen() {
     <div class="card" data-ss="items"><h2>Items</h2>
       <div class="seg">${Object.entries(LISTS).map(([k, t]) => `<button data-tab="${k}" class="${SET.tab === k ? 'on' : ''}">${t} <span class="muted">${appItems(k).length}</span></button>`).join('')}</div>
       <table style="margin-top:10px"><tbody>${(SET.tab === 'plain' ? its.map(itRow).join('') : packGroups(its, itRow)) || `<tr><td class="muted">No ${LISTS[SET.tab].toLowerCase()} yet.</td></tr>`}</tbody></table>
-      <div class="row" style="margin-top:10px"><input id="s-inew" placeholder="${SET.tab === 'plain' ? 'e.g. Chuck, Bola, Beef, Chicken' : SET.tab === 'beef' ? 'e.g. Minced Beef, Cubed Flank' : 'e.g. Roaster in 8, Wings ×6, Legs ×4'}"><button class="btn blue" style="flex:none" id="s-iadd">+ Add</button></div></div>
+      <div class="row" style="margin-top:10px"><input id="s-inew" placeholder="${SET.tab === 'plain' ? 'e.g. Chuck, Bola, Beef, Chicken' : SET.tab === 'beef' ? 'e.g. Minced Beef, Cubed Flank' : SET.tab === 'flavoured' ? 'e.g. BBQ Wings, Chicken Shawarma' : 'e.g. Roaster in 8, Wings ×6, Legs ×4'}"><button class="btn blue" style="flex:none" id="s-iadd">+ Add</button></div></div>
 
     <div class="card" data-ss="chicken"><h2>Chicken pieces</h2><p class="muted">What one chicken gives. Used to check that the chicken packs build back to full birds.</p>
       <div id="s-parts">${PARTS.map((p, i) => `<div class="row prt"><input data-pn="${i}" value="${esc(p.part)}"><input data-pb="${i}" inputmode="numeric" style="width:90px;flex:none" value="${esc(p.per_bird)}"><span class="muted" style="flex:none">per bird</span><button class="link" data-pr="${i}" style="flex:none">✕</button></div>`).join('')}</div>
