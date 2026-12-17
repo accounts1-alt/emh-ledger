@@ -9,9 +9,42 @@ import { DataGrid } from '../components/DataGrid';
 import { semtekCols, cardCols } from '../components/columns';
 import { CONF } from './Records';
 import { COINS, NOTES, VOUCH } from '../lib/denoms';
+import { useSortOut, SortOutButton } from '../components/SortOut';
+import { loadCases, updateCase, keyDay, keyCard, keyCheque, keyBacs, keyLine, type Case, type CaseDesc } from '../lib/discrepancies';
 
 type Kind = 'cash' | 'cheque' | 'vouchers' | 'cards' | 'bacs';
+type SortKind = 'card' | 'cheque' | 'bacs';
+
+// Build the case descriptor for one unpaired line, so a case can be opened/looked up.
+function matchDesc(m: BacsMatch, kind: SortKind, leftLabel: string): CaseDesc | null {
+  if (m.bank && m.semtek) return null;
+  if (m.bank) {
+    const key = kind === 'card' ? keyCard(m.bank.id) : kind === 'cheque' ? keyCheque(m.bank.id) : keyBacs(m.bank.id);
+    return { ref_key: key, kind, txn_date: m.bank.txn_date, amount: m.bank.amount, title: `${leftLabel} not in Semtek · ${fmtShort(m.bank.txn_date)} · ${money(m.bank.amount)}${m.bank.label ? ` · ${m.bank.label}` : ''}` };
+  }
+  return { ref_key: keyLine(m.semtek!.id), kind: 'semline', txn_date: m.semtek!.txn_date, amount: m.semtek!.amount, line_id: m.semtek!.id, baseline: { amount: m.semtek!.amount },
+    title: `Semtek line with no match · ${fmtShort(m.semtek!.txn_date)} · ${money(m.semtek!.amount)}${m.semtek!.label ? ` · ${m.semtek!.label}` : ''}` };
+}
 const COLS: [Kind, string][] = [['cash', 'Cash (after float)'], ['cheque', 'Cheques'], ['vouchers', 'Vouchers'], ['cards', 'Cards'], ['bacs', 'BACS']];
+
+const KIND_LABEL: Record<Kind, string> = { cash: 'Cash', cheque: 'Cheques', vouchers: 'Vouchers', cards: 'Cards', bacs: 'BACS' };
+const isDiff = (f: Figure | null | undefined): f is Figure => !!f && f.status === 'diff';
+
+function dayFigureDesc(d: DayRow, k: Kind, f: Figure): CaseDesc {
+  const date = k === 'cash' ? d.cashFrom : d.date;
+  const span = k === 'cash' && d.cashFrom !== d.cashTo ? ` (${fmtRange(d.cashFrom, d.cashTo)})` : '';
+  return { ref_key: keyDay(date, k), kind: 'day', subkind: k, txn_date: date, amount: f.diff ?? 0, title: `${KIND_LABEL[k]} ${money(f.diff ?? 0, { sign: true })}${span} · ${fmtShort(date)}` };
+}
+const dayFig = (d: DayRow, k: Kind): Figure | null => (k === 'cash' ? d.cash : d[k]);
+
+/** Every ref_key the current view can show a Sort-out button for. */
+function allKeys(data: CompareData): string[] {
+  const keys: string[] = [];
+  for (const d of data.days) for (const [k] of COLS) { const f = dayFig(d, k); if (isDiff(f)) keys.push(keyDay(k === 'cash' ? d.cashFrom : d.date, k)); }
+  const add = (arr: BacsMatch[], kind: SortKind) => arr.forEach(m => { const de = matchDesc(m, kind, ''); if (de) keys.push(de.ref_key); });
+  add(data.cards, 'card'); add(data.cheques, 'cheque'); add(data.bacs, 'bacs');
+  return [...new Set(keys)];
+}
 
 export function useDefaultRange(days = 14): [string, string, (f: string, t: string) => void, boolean] {
   const [range, setRange] = useState<[string, string] | null>(null);
@@ -78,16 +111,20 @@ export function CompareTable({ days, onPick }: { days: DayRow[]; onPick?: (d: Da
 }
 
 /** Pairs from line-by-line matching; by default only what does not pair up. */
-export function MatchTable({ data, left, showMatched, onLeft, onRight, emptyText }: {
+export function MatchTable({ data, left, showMatched, onLeft, onRight, emptyText, sortKind, cases, onSort }: {
   data: BacsMatch[]; left: string; showMatched?: boolean; emptyText?: string;
   onLeft?: (id: string) => void; onRight?: (id: string) => void;
+  sortKind?: SortKind; cases?: Map<string, Case>; onSort?: (d: CaseDesc) => void;
 }) {
   const rows = showMatched ? data : data.filter(m => !m.bank || !m.semtek);
   if (!rows.length) return <Empty>{emptyText ?? 'Everything pairs up.'}</Empty>;
+  const canSort = !!(sortKind && onSort);
   return (
     <section className="card flush"><div className="table-wrap"><table>
-      <thead><tr><th>{left}</th><th className="r">Amount</th><th /><th>Semtek</th><th className="r">Amount</th><th>Result</th></tr></thead>
-      <tbody>{rows.map((m, i) => (
+      <thead><tr><th>{left}</th><th className="r">Amount</th><th /><th>Semtek</th><th className="r">Amount</th><th>Result</th>{canSort && <th />}</tr></thead>
+      <tbody>{rows.map((m, i) => {
+        const desc = canSort ? matchDesc(m, sortKind!, left) : null;
+        return (
         <tr key={i}>
           <td className="wrap">{m.bank ? <><strong>{fmtShort(m.bank.txn_date)}</strong> {m.bank.label}{onLeft && <button className="ghost small" onClick={() => onLeft(m.bank!.id)}>Adjust</button>}</> : <span className="muted">–</span>}</td>
           <td className="r num">{m.bank ? money(m.bank.amount) : ''}</td>
@@ -96,8 +133,10 @@ export function MatchTable({ data, left, showMatched, onLeft, onRight, emptyText
           <td className="r num">{m.semtek ? money(m.semtek.amount) : ''}</td>
           <td>{m.bank && m.semtek ? <span className="chip ok">{m.dayGap ? `matched, ${Math.abs(m.dayGap)} day${Math.abs(m.dayGap) > 1 ? 's' : ''} apart` : 'matched'}</span>
             : m.bank ? <span className="chip short">not in Semtek</span> : <span className="chip over">not in {left}</span>}</td>
+          {canSort && <td>{desc && <SortOutButton status={cases?.get(desc.ref_key)?.status} onClick={() => onSort!(desc)} />}</td>}
         </tr>
-      ))}</tbody>
+        );
+      })}</tbody>
     </table></div></section>
   );
 }
@@ -125,8 +164,31 @@ export default function ComparePage() {
   const [showMatched, setShowMatched] = useState(false);
   const [pick, setPick] = useState<DayRow | null>(null);
   const { data, error, loading, reload } = useLoad(async () => (ready ? loadCompare(from, to) : null), [from, to, ready]);
+  const cases = useLoad(async () => (data ? loadCases(allKeys(data)) : new Map<string, Case>()), [data]);
+  const sort = useSortOut(() => { reload(); cases.reload(); });
   const editor = useLineEditor(reload);
   const open = (m: BacsMatch[]) => m.filter(x => !x.bank || !x.semtek).length;
+
+  // Re-check what the user is watching: day totals that now match, and "added" lines that now pair.
+  useEffect(() => {
+    if (!data || !cases.data) return;
+    const unpaired = new Set<string>();
+    const addUnpaired = (arr: BacsMatch[], kind: SortKind) => arr.forEach(m => { if (!m.bank || !m.semtek) { const de = matchDesc(m, kind, ''); if (de) unpaired.add(de.ref_key); } });
+    addUnpaired(data.cards, 'card'); addUnpaired(data.cheques, 'cheque'); addUnpaired(data.bacs, 'bacs');
+    const dayNow = new Map<string, Figure>();
+    for (const d of data.days) for (const [k] of COLS) { const f = dayFig(d, k); if (f) dayNow.set(keyDay(k === 'cash' ? d.cashFrom : d.date, k), f); }
+    (async () => {
+      let changed = false;
+      for (const c of cases.data!.values()) {
+        if (c.status !== 'watching') continue;
+        if (c.kind === 'day') { const f = dayNow.get(c.ref_key); if (f && (f.status === 'match' || f.status === 'ok')) { await updateCase(c.id, { status: 'done', resolved_at: new Date().toISOString() }); changed = true; } }
+        else if (!c.expect?.line_id) { if (!unpaired.has(c.ref_key)) { await updateCase(c.id, { status: 'done', resolved_at: new Date().toISOString() }); changed = true; } }
+      }
+      if (changed) cases.reload();
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, cases.data]);
+  const caseMap = cases.data ?? undefined;
 
   const doExport = () => {
     if (!data) return;
@@ -150,18 +212,19 @@ export default function ComparePage() {
       {tab !== 'days' && <label className="check small"><input type="checkbox" checked={showMatched} onChange={e => setShowMatched(e.target.checked)} /> Show matched lines too</label>}
       {!data ? (error ? <ErrorBox error={error} /> : <Loading />)
         : tab === 'days' ? <section className="card flush"><CompareTable days={data.days} onPick={setPick} /></section>
-        : tab === 'cards' ? <MatchTable data={data.cards} left="card files" showMatched={showMatched} emptyText="Every card payment pairs up with Semtek." onLeft={id => editor.open('card_txns', id)} onRight={id => editor.open('semtek_lines', id)} />
-        : tab === 'cheques' ? <MatchTable data={data.cheques} left="cheques received" showMatched={showMatched} emptyText="Every cheque pairs up with Semtek." onRight={id => editor.open('semtek_lines', id)} />
-        : <MatchTable data={data.bacs} left="BACS report" showMatched={showMatched} emptyText="Every BACS line pairs up with Semtek." onRight={id => editor.open('semtek_lines', id)} />}
-      {pick && data && <DayDetail day={data.days.find(d => d.date === pick.date) ?? pick} data={data} onClose={() => setPick(null)} onChanged={reload} />}
+        : tab === 'cards' ? <MatchTable data={data.cards} left="Card files" showMatched={showMatched} emptyText="Every card payment pairs up with Semtek." onLeft={id => editor.open('card_txns', id)} onRight={id => editor.open('semtek_lines', id)} sortKind="card" cases={caseMap} onSort={sort.open} />
+        : tab === 'cheques' ? <MatchTable data={data.cheques} left="Cheques received" showMatched={showMatched} emptyText="Every cheque pairs up with Semtek." onRight={id => editor.open('semtek_lines', id)} sortKind="cheque" cases={caseMap} onSort={sort.open} />
+        : <MatchTable data={data.bacs} left="BACS report" showMatched={showMatched} emptyText="Every BACS line pairs up with Semtek." onRight={id => editor.open('semtek_lines', id)} sortKind="bacs" cases={caseMap} onSort={sort.open} />}
+      {pick && data && <DayDetail day={data.days.find(d => d.date === pick.date) ?? pick} data={data} cases={caseMap} onSort={sort.open} onClose={() => setPick(null)} onChanged={reload} />}
       {editor.dialog}
+      {sort.dialog}
     </>
   );
 }
 
 type SemLine = { id: string; txn_date: string; txn_at: string | null; type: string; last_name: string | null; account_no: string | null; cash: number; cheque: number; credit_card: number; vouchers: number; bacs: number; on_account: number; manual: boolean };
 
-function DayDetail({ day, data, onClose, onChanged }: { day: DayRow; data: CompareData; onClose: () => void; onChanged: () => void }) {
+function DayDetail({ day, data, cases, onSort, onClose, onChanged }: { day: DayRow; data: CompareData; cases?: Map<string, Case>; onSort: (d: CaseDesc) => void; onClose: () => void; onChanged: () => void }) {
   const cash = data.days.find(d => d.date === day.cashFrom)?.cash ?? null;
   const lines = useLoad(() => all((a, b) => supabase.from('semtek_lines').select('id,txn_date,txn_at,type,station,operator,last_name,account_no,cash,cheque,credit_card,vouchers,bacs,on_account,manual,created_at,updated_at')
     .eq('voided', false).gte('txn_date', day.cashFrom < day.date ? day.cashFrom : day.date).lte('txn_date', day.cashTo > day.date ? day.cashTo : day.date).order('txn_at').range(a, b)) as Promise<SemLine[]>, [day.date, day.cashFrom, day.cashTo]);
@@ -186,12 +249,14 @@ function DayDetail({ day, data, onClose, onChanged }: { day: DayRow; data: Compa
     <Modal title={fmtDate(day.date)} onClose={onClose} wide>
       <div className="stack">
         <table className="mini wide">
-          <thead><tr><th /><th className="r">Semtek</th><th className="r">Actual</th><th className="r">Difference</th><th>Note</th></tr></thead>
+          <thead><tr><th /><th className="r">Semtek</th><th className="r">Actual</th><th className="r">Difference</th><th>Note</th><th /></tr></thead>
           <tbody>{COLS.map(([k, l]) => {
             const f = k === 'cash' ? cash : day[k];
             if (!f) return null;
+            const desc = isDiff(f) ? dayFigureDesc(day, k, f) : null;
             return <tr key={k}><th>{l}{k === 'cash' && day.cashFrom !== day.cashTo ? <div className="small muted">{fmtRange(day.cashFrom, day.cashTo)}</div> : null}</th>
-              <td className="r num">{money(f.semtek)}</td><td className="r num">{f.actual === null ? '–' : money(f.actual)}</td><td className="r"><StatusChip f={f} />{f.status === 'none' ? '–' : null}</td><td className="small muted">{f.note}</td></tr>;
+              <td className="r num">{money(f.semtek)}</td><td className="r num">{f.actual === null ? '–' : money(f.actual)}</td><td className="r"><StatusChip f={f} />{f.status === 'none' ? '–' : null}</td><td className="small muted">{f.note}</td>
+              <td>{desc && <SortOutButton status={cases?.get(desc.ref_key)?.status} onClick={() => onSort(desc)} />}</td></tr>;
           })}</tbody>
         </table>
 
@@ -210,9 +275,9 @@ function DayDetail({ day, data, onClose, onChanged }: { day: DayRow; data: Compa
         {vchSus.length > 0 && <Suspects title={`Semtek voucher lines of exactly ${money(Math.abs(day.vouchers.diff!))}`} lines={vchSus} label={lineLabel} field="vouchers" onEdit={id => editor.open('semtek_lines', id)} />}
 
         {cardOpen.length > 0 && <><h3>Card payments that don't pair up</h3>
-          <MatchTable data={cardOpen} left="card files" onLeft={id => editor.open('card_txns', id)} onRight={id => editor.open('semtek_lines', id)} /></>}
-        {chqOpen.length > 0 && <><h3>Cheques that don't pair up</h3><MatchTable data={chqOpen} left="cheques received" onRight={id => editor.open('semtek_lines', id)} /></>}
-        {bacsOpen.length > 0 && <><h3>BACS that doesn't pair up</h3><MatchTable data={bacsOpen} left="BACS report" onRight={id => editor.open('semtek_lines', id)} /></>}
+          <MatchTable data={cardOpen} left="Card files" onLeft={id => editor.open('card_txns', id)} onRight={id => editor.open('semtek_lines', id)} sortKind="card" cases={cases} onSort={onSort} /></>}
+        {chqOpen.length > 0 && <><h3>Cheques that don't pair up</h3><MatchTable data={chqOpen} left="Cheques received" onRight={id => editor.open('semtek_lines', id)} sortKind="cheque" cases={cases} onSort={onSort} /></>}
+        {bacsOpen.length > 0 && <><h3>BACS that doesn't pair up</h3><MatchTable data={bacsOpen} left="BACS report" onRight={id => editor.open('semtek_lines', id)} sortKind="bacs" cases={cases} onSort={onSort} /></>}
 
         <DayActuals day={day} onChanged={onChanged} />
 

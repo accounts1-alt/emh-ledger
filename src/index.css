@@ -302,3 +302,13 @@ tr.not-broken td { font-style: italic; }
 @media (max-width: 900px) { .denom-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .sem-change { border-top: 1px solid var(--line, #e5e5e5); padding: 10px 0 4px; }
 .sem-change:first-of-type { border-top: 0; }
+
+/* Sort-out (Semtek discrepancy cases) */
+.linklike { background: none; border: none; padding: 0; color: var(--accent, #7a1f2b); cursor: pointer; text-align: left; text-decoration: underline; font: inherit; }
+.card.soft { background: var(--bg, #f6f6f4); border: 1px dashed var(--line); }
+ul.files { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+ul.files li { gap: 10px; }
+.row.check { align-items: center; gap: 8px; }
+textarea { width: 100%; resize: vertical; }
+.big.num { font-size: 1.6rem; font-weight: 700; }
+button.ghost.small.on { border-color: var(--accent, #7a1f2b); color: var(--accent, #7a1f2b); }

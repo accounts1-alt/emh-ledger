@@ -68,7 +68,7 @@ async function processCommands(businessId: string, log: Log): Promise<{ done: nu
   const q = await supabase.from('gateway_commands')
     .select('id, app_id, kind, params, gateway_apps!inner(name, enabled)')
     .eq('status', 'pending').eq('business_id', businessId).order('requested_at').limit(50);
-  const rows = (q.data || []) as Array<{ id: number; app_id: string; kind: string; params: Record<string, unknown> | null; gateway_apps: { name: string; enabled: boolean } }>;
+  const rows = (q.data || []) as unknown as Array<{ id: number; app_id: string; kind: string; params: Record<string, unknown> | null; gateway_apps: { name: string; enabled: boolean } }>;
   for (const cmd of rows) {
     const app = cmd.gateway_apps;
     if (!app?.enabled) {
@@ -292,6 +292,12 @@ async function main() {
     if (sem.ok && conn) {
       try { const tally = await processCommands(conn.business_id, log); await log({ step: 'gateway', ok: true, ...tally }); }
       catch (e) { await log({ step: 'gateway', ok: false, message: (e as Error).message }); }
+    }
+
+    // Now Semtek is fresh, close any "I amended it in Semtek" cases whose change has landed.
+    if (sem.ok) {
+      try { const cleared = await supabase.rpc('discrepancy_recheck'); await log({ step: 'discrepancy-recheck', ok: true, cleared: cleared.data ?? 0 }); }
+      catch (e) { await log({ step: 'discrepancy-recheck', ok: false, message: (e as Error).message }); }
     }
 
     // one-off: capture how Semtek holds the £10.58 of 20 Nov, the next time the till connects (then stop)

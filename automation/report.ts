@@ -19,11 +19,12 @@ export interface ReportData {
   vouchersWaiting: { received_date: string; amount: number }[];
   pulls: PullResult[];
   semtekOpen: { changed: number; missing: number };
+  sortOut: { needsYou: number; watching: number; items: { title: string; status: string }[] };
 }
 
 export async function gatherReport(day: string, pulls: PullResult[]): Promise<ReportData> {
   const from = addDays(day, -13);
-  const [compare, coverage, counts, floats, cheques, vouchers, semChanged, semMissing] = await Promise.all([
+  const [compare, coverage, counts, floats, cheques, vouchers, semChanged, semMissing, cases] = await Promise.all([
     loadCompare(from, day), loadCoverage(),
     q(supabase.from('counts').select('date_to').eq('voided', false).order('date_to', { ascending: false }).limit(1)) as Promise<{ date_to: string }[]>,
     q(supabase.from('v_float_status').select('ref,date_from,date_to,amount,status').eq('status', 'out').lt('date_to', addDays(day, -7)).order('date_from')) as Promise<ReportData['floatsOut']>,
@@ -31,9 +32,12 @@ export async function gatherReport(day: string, pulls: PullResult[]): Promise<Re
     all((a, b) => supabase.from('voucher_lots').select('received_date,amount').eq('voided', false).is('posting_id', null).lt('received_date', addDays(day, -7)).order('received_date').range(a, b)) as Promise<ReportData['vouchersWaiting']>,
     supabase.from('semtek_lines').select('id', { count: 'exact', head: true }).not('semtek_change', 'is', null).eq('voided', false),
     supabase.from('semtek_lines').select('id', { count: 'exact', head: true }).not('semtek_missing_since', 'is', null).eq('semtek_missing_ack', false).eq('voided', false),
+    q(supabase.from('discrepancies').select('title,status').in('status', ['open', 'reappeared', 'watching']).order('updated_at', { ascending: false })) as Promise<{ title: string; status: string }[]>,
   ]);
+  const needsYou = cases.filter(c => c.status === 'open' || c.status === 'reappeared');
   return { day, from, compare, coverage, lastCount: counts[0]?.date_to ?? null, floatsOut: floats, chequesWaiting: cheques, vouchersWaiting: vouchers, pulls,
-    semtekOpen: { changed: semChanged.count ?? 0, missing: semMissing.count ?? 0 } };
+    semtekOpen: { changed: semChanged.count ?? 0, missing: semMissing.count ?? 0 },
+    sortOut: { needsYou: needsYou.length, watching: cases.filter(c => c.status === 'watching').length, items: needsYou.slice(0, 12) } };
 }
 
 // ---------- rendering (pure, so it can be tested without a database) ----------
@@ -132,6 +136,13 @@ export function renderReport(r: ReportData): { subject: string; html: string; pr
       parts.push(table(['Day', 'Line', 'What changed'], auto.map(c => [dayName(c.date), esc(`${c.type}${c.who ? ' · ' + c.who : ''}`), c.fields.map(([f, a, b]) => `${esc(f)}: ${esc(a)} → <strong>${esc(b)}</strong>`).join('<br>')])));
     }
     if (open) parts.push(p(`<strong>${open} line${open === 1 ? '' : 's'} need${open === 1 ? 's' : ''} your decision</strong>${r.semtekOpen.changed ? ` – ${r.semtekOpen.changed} changed in Semtek after you’d adjusted ${r.semtekOpen.changed === 1 ? 'it' : 'them'}` : ''}${r.semtekOpen.missing ? `${r.semtekOpen.changed ? ',' : ' –'} ${r.semtekOpen.missing} deleted at the till` : ''}. <a href="${APP_URL}/#dashboard">Open the dashboard</a> to choose.`));
+  }
+
+  const so = r.sortOut;
+  if (so && (so.needsYou || so.watching)) {
+    parts.push(h2('To sort out'));
+    parts.push(p(`<strong>${so.needsYou}</strong> discrepanc${so.needsYou === 1 ? 'y' : 'ies'} to sort out${so.watching ? `, <strong>${so.watching}</strong> being watched for a Semtek change` : ''}. <a href="${APP_URL}/#sortout">Open the list</a>.`));
+    if (so.items.length) parts.push(table(['What', ''], so.items.map(i => [esc(i.title), i.status === 'reappeared' ? '<span style="color:#c62828">came back</span>' : 'to sort out'])));
   }
 
   if (behind.length) {

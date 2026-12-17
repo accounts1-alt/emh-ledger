@@ -1,6 +1,7 @@
 import { all, q, supabase } from '../lib/supabase';
 import { loadCompare, loadCoverage, loadMovements, latestSemtekDate } from '../lib/data';
 import { NOTES } from '../lib/denoms';
+import { loadAllCases, keyDay, type Case } from '../lib/discrepancies';
 import { addDays, daysBetween } from '../lib/recon';
 import { ACCOUNTS, ACCOUNT_LABEL, MERCHANT_LABEL, fmtDate, fmtShort, money, r2, today } from '../lib/format';
 import { SOURCE_LABEL, type Source } from '../lib/parsers';
@@ -12,31 +13,38 @@ type Expected = { kind: string; since: string; merchant: string | null; gross: n
 export default function Dashboard() {
   const { data, error, loading } = useLoad(async () => {
     const end = (await latestSemtekDate()) ?? today();
-    const [moves, expected, cmp, coverage, floats, cashRows] = await Promise.all([
+    const [moves, expected, cmp, coverage, floats, cashRows, cases] = await Promise.all([
       loadMovements(today()),
       q(supabase.from('v_expected').select('*')) as Promise<Expected[]>,
       loadCompare(addDays(end, -27), end),
       loadCoverage(),
       q(supabase.from('v_float_status').select('ref,amount,date_from,date_to,status,dates_mismatch').eq('status', 'out')) as Promise<{ ref: number; amount: number; date_from: string; date_to: string; status: string; dates_mismatch: boolean }[]>,
       all((a, b) => supabase.from('v_cash_book').select('*').lte('mdate', today()).range(a, b)) as Promise<Record<string, unknown>[]>,
+      loadAllCases(),
     ]);
     const bal: Record<string, number> = Object.fromEntries(ACCOUNTS.map(a => [a, 0]));
     for (const m of moves) bal[m.account] = r2((bal[m.account] ?? 0) + m.amount);
     // Office cash shown as notes only (coins and un-broken-down cash are left out).
     const cashNotes = r2(cashRows.reduce((s, row) => s + NOTES.reduce((n, [k, , v]) => n + Number(row[k] ?? 0) * v, 0), 0));
-    return { end, bal, cashNotes, expected, cmp, coverage, floats };
+    return { end, bal, cashNotes, expected, cmp, coverage, floats, cases };
   }, []);
   if (loading) return <><PageHead title="Dashboard" /><Loading /></>;
   if (error || !data) return <><PageHead title="Dashboard" /><ErrorBox error={error ?? 'Could not load'} /></>;
 
-  const { bal, cashNotes, expected, cmp, coverage, floats } = data;
+  const { bal, cashNotes, expected, cmp, coverage, floats, cases } = data;
   const shown = (a: string) => (a === 'cash' ? cashNotes : bal[a]);
   const exp = (k: string) => expected.filter(e => e.kind === k);
   const cardMerchants = [...new Set(exp('cards').map(e => e.merchant!))];
   const comingTotal = r2(expected.reduce((s, e) => s + Number(e.net), 0));
+  // Differences the user has already dealt with (ticked off, watching, or sorted) drop off the nag list.
+  const SUB: Record<string, string> = { cash: 'cash', cheques: 'cheque', vouchers: 'vouchers', cards: 'cards', BACS: 'bacs' };
+  const handled = new Set((cases as Case[]).filter(c => c.status === 'ok' || c.status === 'done' || c.status === 'watching').map(c => c.ref_key));
+  const caseCount = (cases as Case[]).reduce((a, c) => { a[c.status] = (a[c.status] ?? 0) + 1; return a; }, {} as Record<string, number>);
+  const toSortOut = (caseCount.open ?? 0) + (caseCount.reappeared ?? 0);
   const issues: { text: string; href: string }[] = [];
   for (const d of cmp.days) {
-    const figs = ([['cash', d.cash], ['cheques', d.cheque], ['vouchers', d.vouchers], ['cards', d.cards], ['BACS', d.bacs]] as const).filter(([, f]) => f && f.status === 'diff');
+    const figs = ([['cash', d.cash], ['cheques', d.cheque], ['vouchers', d.vouchers], ['cards', d.cards], ['BACS', d.bacs]] as const)
+      .filter(([k, f]) => f && f.status === 'diff' && !handled.has(keyDay(k === 'cash' ? d.cashFrom : d.date, SUB[k])));
     if (figs.length) issues.push({ text: `${d.cash && d.cash.span > 1 && figs.some(([k]) => k === 'cash') ? `${fmtShort(d.cashFrom)}–${fmtShort(d.cashTo)}` : fmtShort(d.date)}: ${figs.map(([k, f]) => `${k} ${money(f!.diff, { sign: true })}`).join(', ')}`, href: '#compare' });
   }
   const pendingCounts = cmp.days.filter(d => d.cash?.note === 'No count entered yet').length;
@@ -85,6 +93,17 @@ export default function Dashboard() {
         </section>
 
         <SemtekChanges />
+
+        {(toSortOut > 0 || (caseCount.watching ?? 0) > 0) && (
+          <section className="card">
+            <h2>Sorting out Semtek <a className="small" href="#sortout">open the list →</a></h2>
+            <div className="row wrap-row" style={{ gap: '1.5rem' }}>
+              <div><div className="big num">{toSortOut}</div><div className="small muted">need you</div></div>
+              <div><div className="big num">{caseCount.watching ?? 0}</div><div className="small muted">watching Semtek</div></div>
+              <div><div className="big num">{caseCount.done ?? 0}</div><div className="small muted">sorted</div></div>
+            </div>
+          </section>
+        )}
 
         <section className="card span2">
           <h2>Needs attention {issues.length ? <span className="chip short">{issues.length}</span> : <span className="chip ok">all clear</span>}</h2>
