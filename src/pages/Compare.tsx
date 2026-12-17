@@ -10,10 +10,16 @@ import { semtekCols, cardCols } from '../components/columns';
 import { CONF } from './Records';
 import { COINS, NOTES, VOUCH } from '../lib/denoms';
 import { useSortOut, SortOutButton } from '../components/SortOut';
-import { loadCases, updateCase, keyDay, keyCard, keyCheque, keyBacs, keyLine, type Case, type CaseDesc } from '../lib/discrepancies';
+import { loadCases, updateCase, keyDay, keyCard, keyCheque, keyBacs, keyLine, type Case, type CaseDesc, type Status } from '../lib/discrepancies';
 
 type Kind = 'cash' | 'cheque' | 'vouchers' | 'cards' | 'bacs';
 type SortKind = 'card' | 'cheque' | 'bacs';
+
+// How a case's status shows next to a discrepancy on this page.
+const CASE_LABEL: Record<Status, string> = { open: 'to sort out', ok: 'OK ✓', watching: 'watching', done: 'sorted ✓', reappeared: 'came back' };
+const CASE_CHIP: Record<Status, string> = { open: 'short', ok: 'ok', watching: 'pending', done: 'ok', reappeared: 'over' };
+const handledStatus = (s?: Status) => s === 'ok' || s === 'watching' || s === 'done';
+const CaseTag = ({ s }: { s?: Status }) => (s && s !== 'open' ? <span className={`chip ${CASE_CHIP[s]}`}>{CASE_LABEL[s]}</span> : null);
 
 // Build the case descriptor for one unpaired line, so a case can be opened/looked up.
 function matchDesc(m: BacsMatch, kind: SortKind, leftLabel: string): CaseDesc | null {
@@ -63,11 +69,13 @@ export function StatusChip({ f }: { f: Figure }) {
   }
 }
 
-function Cell({ f, rowSpan }: { f: Figure; rowSpan?: number }) {
+function Cell({ f, rowSpan, caseStatus }: { f: Figure; rowSpan?: number; caseStatus?: Status }) {
   if (f.status === 'none') return <td className="r muted" rowSpan={rowSpan}>–</td>;
+  const handled = handledStatus(caseStatus);
   return (
-    <td className={`r ${rowSpan && rowSpan > 1 ? 'span-cell' : ''}`} rowSpan={rowSpan} title={f.note}>
+    <td className={`r ${rowSpan && rowSpan > 1 ? 'span-cell' : ''} ${handled ? 'handled' : ''}`} rowSpan={rowSpan} title={f.note}>
       <StatusChip f={f} />
+      {caseStatus && caseStatus !== 'open' && <div className="small"><CaseTag s={caseStatus} /></div>}
       <div className="pair"><span>S {money(f.semtek)}</span><span>A {f.actual === null ? '–' : money(f.actual)}</span></div>
       {f.status === 'waiting' && f.note && <div className="small muted wait-note">{f.note}</div>}
     </td>
@@ -76,7 +84,8 @@ function Cell({ f, rowSpan }: { f: Figure; rowSpan?: number }) {
 
 const fig = (d: DayRow, k: Kind): Figure | null => (k === 'cash' ? d.cash : d[k]);
 
-export function CompareTable({ days, onPick }: { days: DayRow[]; onPick?: (d: DayRow) => void }) {
+export function CompareTable({ days, onPick, cases }: { days: DayRow[]; onPick?: (d: DayRow) => void; cases?: Map<string, Case> }) {
+  const stat = (d: DayRow, k: Kind): Status | undefined => cases?.get(keyDay(k === 'cash' ? d.cashFrom : d.date, k))?.status;
   const total = (k: Kind) => {
     const figs = days.map(d => fig(d, k)).filter((f): f is Figure => !!f);
     const s = figs.reduce((a, f) => a + f.semtek, 0);
@@ -95,8 +104,8 @@ export function CompareTable({ days, onPick }: { days: DayRow[]; onPick?: (d: Da
               onKeyDown={e => { if (e.key === 'Enter') onPick?.(d); }}>
               <td className="nowrap"><strong>{fmtShort(d.date)}</strong>
                 <div className="muted small">{new Date(d.date + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}{!d.semtekLoaded ? ' · Semtek not loaded' : ''}</div></td>
-              {d.cash && <Cell f={d.cash} rowSpan={d.cash.span} />}
-              {COLS.slice(1).map(([k]) => <Cell key={k} f={d[k as Exclude<Kind, 'cash'>]} />)}
+              {d.cash && <Cell f={d.cash} rowSpan={d.cash.span} caseStatus={stat(d, 'cash')} />}
+              {COLS.slice(1).map(([k]) => <Cell key={k} f={d[k as Exclude<Kind, 'cash'>]} caseStatus={stat(d, k)} />)}
             </tr>
           );
         })}
@@ -124,8 +133,9 @@ export function MatchTable({ data, left, showMatched, onLeft, onRight, emptyText
       <thead><tr><th>{left}</th><th className="r">Amount</th><th /><th>Semtek</th><th className="r">Amount</th><th>Result</th>{canSort && <th />}</tr></thead>
       <tbody>{rows.map((m, i) => {
         const desc = canSort ? matchDesc(m, sortKind!, left) : null;
+        const st = desc ? cases?.get(desc.ref_key)?.status : undefined;
         return (
-        <tr key={i}>
+        <tr key={i} className={handledStatus(st) ? 'handled' : ''}>
           <td className="wrap">{m.bank ? <><strong>{fmtShort(m.bank.txn_date)}</strong> {m.bank.label}{onLeft && <button className="ghost small" onClick={() => onLeft(m.bank!.id)}>Adjust</button>}</> : <span className="muted">–</span>}</td>
           <td className="r num">{m.bank ? money(m.bank.amount) : ''}</td>
           <td className="muted">↔</td>
@@ -133,7 +143,7 @@ export function MatchTable({ data, left, showMatched, onLeft, onRight, emptyText
           <td className="r num">{m.semtek ? money(m.semtek.amount) : ''}</td>
           <td>{m.bank && m.semtek ? <span className="chip ok">{m.dayGap ? `matched, ${Math.abs(m.dayGap)} day${Math.abs(m.dayGap) > 1 ? 's' : ''} apart` : 'matched'}</span>
             : m.bank ? <span className="chip short">not in Semtek</span> : <span className="chip over">not in {left}</span>}</td>
-          {canSort && <td>{desc && <SortOutButton status={cases?.get(desc.ref_key)?.status} onClick={() => onSort!(desc)} />}</td>}
+          {canSort && <td className="nowrap">{desc && <><CaseTag s={st} /> <SortOutButton status={st} onClick={() => onSort!(desc)} /></>}</td>}
         </tr>
         );
       })}</tbody>
@@ -211,7 +221,7 @@ export default function ComparePage() {
         ['bacs', `BACS line by line${data && open(data.bacs) ? ` (${open(data.bacs)})` : ''}`]]} />
       {tab !== 'days' && <label className="check small"><input type="checkbox" checked={showMatched} onChange={e => setShowMatched(e.target.checked)} /> Show matched lines too</label>}
       {!data ? (error ? <ErrorBox error={error} /> : <Loading />)
-        : tab === 'days' ? <section className="card flush"><CompareTable days={data.days} onPick={setPick} /></section>
+        : tab === 'days' ? <section className="card flush"><CompareTable days={data.days} onPick={setPick} cases={caseMap} /></section>
         : tab === 'cards' ? <MatchTable data={data.cards} left="Card files" showMatched={showMatched} emptyText="Every card payment pairs up with Semtek." onLeft={id => editor.open('card_txns', id)} onRight={id => editor.open('semtek_lines', id)} sortKind="card" cases={caseMap} onSort={sort.open} />
         : tab === 'cheques' ? <MatchTable data={data.cheques} left="Cheques received" showMatched={showMatched} emptyText="Every cheque pairs up with Semtek." onRight={id => editor.open('semtek_lines', id)} sortKind="cheque" cases={caseMap} onSort={sort.open} />
         : <MatchTable data={data.bacs} left="BACS report" showMatched={showMatched} emptyText="Every BACS line pairs up with Semtek." onRight={id => editor.open('semtek_lines', id)} sortKind="bacs" cases={caseMap} onSort={sort.open} />}
@@ -254,9 +264,10 @@ function DayDetail({ day, data, cases, onSort, onClose, onChanged }: { day: DayR
             const f = k === 'cash' ? cash : day[k];
             if (!f) return null;
             const desc = isDiff(f) ? dayFigureDesc(day, k, f) : null;
-            return <tr key={k}><th>{l}{k === 'cash' && day.cashFrom !== day.cashTo ? <div className="small muted">{fmtRange(day.cashFrom, day.cashTo)}</div> : null}</th>
+            const st = desc ? cases?.get(desc.ref_key)?.status : undefined;
+            return <tr key={k} className={handledStatus(st) ? 'handled' : ''}><th>{l}{k === 'cash' && day.cashFrom !== day.cashTo ? <div className="small muted">{fmtRange(day.cashFrom, day.cashTo)}</div> : null}</th>
               <td className="r num">{money(f.semtek)}</td><td className="r num">{f.actual === null ? '–' : money(f.actual)}</td><td className="r"><StatusChip f={f} />{f.status === 'none' ? '–' : null}</td><td className="small muted">{f.note}</td>
-              <td>{desc && <SortOutButton status={cases?.get(desc.ref_key)?.status} onClick={() => onSort(desc)} />}</td></tr>;
+              <td className="nowrap">{desc && <><CaseTag s={st} /> <SortOutButton status={st} onClick={() => onSort(desc)} /></>}</td></tr>;
           })}</tbody>
         </table>
 

@@ -312,3 +312,7 @@ ul.files li { gap: 10px; }
 textarea { width: 100%; resize: vertical; }
 .big.num { font-size: 1.6rem; font-weight: 700; }
 button.ghost.small.on { border-color: var(--accent, #7a1f2b); color: var(--accent, #7a1f2b); }
+
+/* A discrepancy that has been ticked off / is being watched / is sorted */
+tr.handled > td, tr.handled > th, td.handled { opacity: 0.5; }
+tr.handled .chip.over, tr.handled .chip.short { filter: grayscale(0.4); }

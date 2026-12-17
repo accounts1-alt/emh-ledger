@@ -1,4 +1,6 @@
-import { PageHead, useLoad, Loading, ErrorBox, Empty } from '../components/ui';
+import { useState } from 'react';
+import { PageHead, useLoad, useToast, Loading, ErrorBox, Empty } from '../components/ui';
+import { rpc } from '../lib/supabase';
 import { fmtShort, money } from '../lib/format';
 import { loadAllCases, type Case, type CaseDesc, type Status } from '../lib/discrepancies';
 import { useSortOut } from '../components/SortOut';
@@ -12,15 +14,31 @@ const descFromCase = (c: Case): CaseDesc => ({
 });
 
 export default function SortOutPage() {
+  const toast = useToast();
   const list = useLoad(loadAllCases, []);
   const sort = useSortOut(() => list.reload());
+  const [busy, setBusy] = useState(false);
 
   const groups: [string, Status[]][] = [['Needs you', ['open', 'reappeared']], ['Watching Semtek', ['watching']], ['Sorted', ['ok', 'done']]];
   const data = list.data ?? [];
 
+  // The span of dates the cases in view cover — used for a one-click Semtek re-import.
+  const dates = data.map(c => c.txn_date).filter((d): d is string => !!d).sort();
+  const from = dates[0], to = dates[dates.length - 1];
+  const reimport = async () => {
+    if (!from || !to) { toast('No dated items to re-import.'); return; }
+    setBusy(true);
+    try { await rpc('semtek_reimport', { p_from: from, p_to: to }); toast(`Re-importing Semtek for ${fmtShort(from)}–${fmtShort(to)}. Give it a minute, then Refresh.`); }
+    catch (e) { toast(String((e as Error).message), 'err'); }
+    finally { setBusy(false); }
+  };
+
   return (
     <>
-      <PageHead title="To sort out" sub="Every Semtek discrepancy you’re working through. Tick off the ones that are fine, note what you did, attach a receipt, or tell the app you’ve amended it in Semtek and it’ll check on the next sync." />
+      <PageHead title="To sort out" sub="Every Semtek discrepancy you’re working through. Tick off the ones that are fine, note what you did, attach a receipt, or tell the app you’ve amended it in Semtek and it’ll check on the next sync.">
+        <button className="ghost" onClick={reimport} disabled={busy || !from}>{busy ? 'Starting…' : 'Re-import from Semtek'}</button>
+        <button className="ghost" onClick={() => list.reload()} disabled={list.loading}>Refresh</button>
+      </PageHead>
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} /> : !data.length ? <Empty>Nothing here yet. Open the Against Semtek page and use “Sort out” on any difference.</Empty> : (
         <div className="stack">
           {groups.map(([label, statuses]) => {

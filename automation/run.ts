@@ -179,6 +179,39 @@ async function main() {
     return;
   }
 
+  if (what === 'pull-range') {
+    // Re-import Semtek for every day in a range (the portal's "Re-import from Semtek"),
+    // then re-check the discrepancy cases so anything amended at the till clears.
+    let ok = true;
+    const from = (env.FROM || '').slice(0, 10), to = (env.TO || '').slice(0, 10);
+    const conn = await envConnection();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) {
+      await log({ step: 'pull-range', ok: false, message: `Bad date range: ${from}..${to}` }); ok = false;
+    } else if (!conn || conn.access !== 'on') {
+      if (conn) await setConnection(conn.id, conn.access === 'stopped' ? 'stopped' : 'paused', `Semtek access is ${conn?.access}.`);
+      await log({ step: 'pull-range', ok: false, skipped: true, message: `Semtek access is ${conn?.access ?? 'not set up'}.` });
+    } else if (!semtekConfigured() || env.ZEROTIER_OK !== 'true') {
+      await setConnection(conn.id, 'error', 'Couldn’t reach the shop’s ZeroTier network.');
+      await log({ step: 'pull-range', ok: false, message: 'No Semtek connection (is the PC off ZeroTier, or the robot member not yet authorised?).' }); ok = false;
+    } else {
+      const days: string[] = [];
+      for (let d = new Date(from + 'T00:00:00Z'); d <= new Date(to + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + 1)) days.push(d.toISOString().slice(0, 10));
+      let added = 0, updated = 0;
+      try {
+        for (const day of days) { const r = await pullSemtek(day); added += r.added; updated += r.updated; await log({ step: 'pull', ...r }); }
+        await setConnection(conn.id, 'ok', `Re-imported ${days.length} day${days.length === 1 ? '' : 's'} (${from}…${to}): ${added} added, ${updated} updated.`);
+        try { const cleared = await supabase.rpc('discrepancy_recheck'); await log({ step: 'discrepancy-recheck', ok: true, cleared: cleared.data ?? 0 }); } catch (e) { await log({ step: 'discrepancy-recheck', ok: false, message: (e as Error).message }); }
+      } catch (e) {
+        ok = false;
+        await setConnection(conn.id, 'error', (e as Error).message);
+        await log({ step: 'pull-range', ok: false, message: (e as Error).message, network: await networkCheck().catch(x => String(x)) });
+      }
+    }
+    await supabase.from('robot_runs').update({ finished_at: new Date().toISOString(), ok }).eq('id', runId);
+    if (!ok) process.exitCode = 1;
+    return;
+  }
+
   if (what === 'semtek-diag-card') {
     let ok = true;
     if (!semtekConfigured() || env.ZEROTIER_OK !== 'true') { await log({ step: 'semtek-diag-card', ok: false, message: 'No Semtek connection (is your PC fully off ZeroTier?).' }); ok = false; }
