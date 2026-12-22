@@ -315,12 +315,12 @@
   #top h1, .lbrand { font-size: 19px; font-weight: 900; margin: 0 18px 0 0; padding: 12px 0; white-space: nowrap; display: flex; align-items: center; gap: 9px; color: #1d2a5b; }
   #top h1 i, .lbrand i { width: 30px; height: 30px; border-radius: 10px; background: #ff6b5b; color: #fff; font-style: normal; font-size: 12px; font-weight: 900; display: flex; align-items: center; justify-content: center; }
   nav { gap: 2px; flex-wrap: nowrap; }
-  nav button { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: #6b7497; font-weight: 800; font-size: 15px; padding: 17px 12px 14px; white-space: nowrap; }
-  nav button:hover { color: #1d2a5b; }
-  nav button.on { background: none; color: #1d2a5b; border-color: #ff6b5b; font-weight: 900; }
+  nav button, nav a.navb { background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: #6b7497; font-weight: 800; font-size: 15px; padding: 17px 12px 14px; white-space: nowrap; text-decoration: none; display: inline-block; cursor: pointer; }
+  nav button:hover, nav a.navb:hover { color: #1d2a5b; }
+  nav a.navb.on, nav button.on { background: none; color: #1d2a5b; border-color: #ff6b5b; font-weight: 900; }
   header .who { font-size: 13px; color: #6b7497; white-space: nowrap; opacity: 1; padding-left: 16px; }
   header .who a { color: #1d2a5b; font-weight: 700; text-decoration: none; }
-  @media (max-width: 760px) { header .who { display: none; } #top { padding: 0 10px; } nav button { padding: 15px 9px 12px; font-size: 14px; } }
+  @media (max-width: 760px) { header .who { display: none; } #top { padding: 0 10px; } nav button, nav a.navb { padding: 15px 9px 12px; font-size: 14px; } }
   main { max-width: 1180px; padding: 24px 20px 70px; }
   .card { border-radius: 20px; padding: 20px 22px; box-shadow: 0 1px 2px rgba(29,42,91,.05), 0 4px 16px rgba(29,42,91,.04); }
   h2 { font-weight: 900; color: #1d2a5b; }
@@ -779,8 +779,8 @@ async function boot() {
     REP = role === 'rep' || !!(await q(sb.from('ord_users').select('rep').eq('email', me.toLowerCase())).catch(() => []))[0]?.rep;
     if (role === 'admin') startNotices();
     MYTABS = role === 'admin' ? TABS.admin : [...(REP ? [['orders', 'My orders']] : []), ...(TABS[role] || [])];
-    $('#nav').innerHTML = MYTABS.map(([k, t]) => `<button data-tab="${k}">${t}</button>`).join('');
-    document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.tab));
+    $('#nav').innerHTML = MYTABS.map(([k, t]) => `<a class="navb" href="#${k}" data-tab="${k}">${t}</a>`).join('');   // real links: right-click / Ctrl-click opens a new tab
+    document.querySelectorAll('#nav a').forEach(b => b.onclick = e => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); go(b.dataset.tab); });
     await loadLists();
     const ts = await q(sb.from('ord_settings').select('*').eq('key', 'tray_kg')); if (ts[0]) TRAY = Number(ts[0].value);
     const want = norm(location.hash.slice(1));
@@ -819,7 +819,7 @@ function go(tab) {
   if (!isOrd(base) && OM) { const x = OM; OM = null; x.close(); if (keepDraft()) toast('Kept as a draft – it comes back when you press New order'); }
   if (isOrd(base) && !isOrd(prev)) OM_BACK = cur || 'orders';
   cur = tab; if (location.hash.slice(1) !== tab) location.hash = tab;
-  const navOn = k => document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === k));
+  const navOn = k => document.querySelectorAll('#nav a').forEach(b => b.classList.toggle('on', b.dataset.tab === k));
   if (!isOrd(base)) { navOn(base); clearInterval(P.timer); }
   safe(async () => {
     if (isOrd(base)) {   // the order form opens as a pop-up over the page you were on
@@ -828,8 +828,8 @@ function go(tab) {
         OM.m.onclick = null; OM.m.querySelector('.omx').onclick = closeOrder; }   // clicking outside does nothing – only ✕ / Cancel / Save close it
       return orderScreen(base === 'new' ? null : Number(tab.split('/')[1]));
     }
-    if (base === 'proc') return procScreen();
-    if (base === 'inv') return invScreen();
+    if (base === 'proc') { await procScreen(); return openLinked(base, tab); }
+    if (base === 'inv') { await invScreen(); return openLinked(base, tab); }
     if (base === 'dash') return dashScreen();
     if (base === 'orders') return ordersScreen();
     if (base === 'reports') { RDATA = null; R.views = null; return reportsScreen(); }
@@ -2161,6 +2161,24 @@ const weekStart = (off = 0) => { const d = new Date(); d.setHours(12); d.setDate
 const monthStart = (off = 0) => { const d = new Date(); d.setHours(12); d.setDate(1); d.setMonth(d.getMonth() + off); return d.toLocaleDateString('en-CA'); };
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
 const lineAmt = x => x.qty != null && x.price != null ? Math.round(Number(x.qty) * Number(x.price) * (1 - (Number(x.discount) || 0) / 100) * 100) / 100 : 0;
+// an order opened from its own link (#proc/1099, #inv/1099) – e.g. in a new tab
+async function openLinked(base, tab) {
+  const id = Number(tab.split('/')[1]); if (!id) return;
+  if (base === 'proc' && role !== 'invoicing') { const o = await loadFull(id); return o.status === 'new' ? openWeigh(o) : openDone(o); }
+  return continueOrder(id);
+}
+// Ctrl / ⌘ / Shift / middle click on an order opens it in a new tab
+const orderLink = id => { const b = (cur || '').split('/')[0];
+  return b === 'proc' || b === 'inv' ? `#${b}/${id}` : role === 'admin' || REP ? `#order/${id}` : role === 'invoicing' ? `#inv/${id}` : `#proc/${id}`; };
+const newTabClick = e => {
+  if (!(e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1)) return;
+  const el = e.target.closest('[data-o], [data-ord], [data-no]'); if (!el || el.closest('#nav')) return;
+  const id = el.dataset.o || el.dataset.ord || el.dataset.no; if (!/^\d+$/.test(id || '')) return;
+  e.preventDefault(); e.stopPropagation(); window.open(orderLink(id), '_blank');
+};
+document.addEventListener('click', newTabClick, true);
+document.addEventListener('auxclick', newTabClick, true);
+document.addEventListener('mousedown', e => { if (e.button === 1 && e.target.closest('[data-o], [data-ord], [data-no]')) e.preventDefault(); }, true);   // no scroll-wheel autoscroll on a middle click
 async function loadFull(id) {
   const o = await q(sb.from('ord_orders').select('*, ord_lines!ord_lines_order_id_fkey(*)').eq('id', id).single());
   o.lines = o.ord_lines.sort(byName); delete o.ord_lines; return o;
