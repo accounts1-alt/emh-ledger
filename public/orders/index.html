@@ -2417,6 +2417,10 @@ const rOrdItems = o => !o ? '' : [...new Set(o.lines.filter(l => !isPack(l.item_
 const rItemOrder = (rows, tie) => rows.sort((x, y) => ({ plain: 0, beef: 1, chicken: 2, flavoured: 3 }[x.type] - { plain: 0, beef: 1, chicken: 2, flavoured: 3 }[y.type]) || (item(y.k)?.packs_for ? 1 : 0) - (item(x.k)?.packs_for ? 1 : 0) || (tie ? tie(x, y) : AZ(x.name, y.name)));
 const rIsPk = r => (r.type === 'beef' || r.type === 'chicken') && !item(r.k)?.packs_for;
 // what was charged on a Packaged line, e.g. "320 chickens × £2.90"
+// order number + delivery date next to a customer / item (a few orders: each one; many: how many and from – to)
+const rWhen = (D, r) => { if (r?.same) return ''; const os = [...(r?.orders || [])].map(id => D.oById.get(Number(id))).filter(Boolean).sort((a, b) => (a.delivery_date || '').localeCompare(b.delivery_date || '') || a.id - b.id);
+  if (!os.length) return ''; if (os.length <= 3) return os.map(o => `#${o.id} ${ukDate(o.delivery_date || '')}`).join(' · ');
+  const a = os[0].delivery_date, b = os[os.length - 1].delivery_date; return `${os.length} orders · ${ukDate(a)}${b !== a ? ' – ' + ukDate(b) : ''}`; };
 const rChg = r => { if (!item(r.k)?.packs_for) return ''; const L = r.facts.filter(f => f.inv); if (!L.length) return '';
   const u = [...new Set(L.map(f => f.inv.unit))], q = L.reduce((a, f) => a + (Number(f.inv.qty) || 0), 0), pr = [...new Set(L.map(f => Number(f.inv.price)))];
   const un = u.length > 1 ? '' : u[0] === 'kg' ? ' kg' : u[0] === 'pack' ? ' packets' : item(r.k)?.packs_for === 'chicken' ? ' chickens' : ' units';
@@ -2485,7 +2489,7 @@ async function reportsScreen() {
   const g1 = R.g1, g2 = R.g2 === g1 ? '' : R.g2, met = R.metric;
   const rows = rSortBy(rGroup(F, g1), g1, met);
   if (g1 === 'item') rItemOrder(rows, rTie());
-  rows.forEach(r => { r.d = g1; r.subs = g2 ? rSortBy(rGroup(r.facts, g2), g2, met) : []; r.subs.forEach(x => x.d = g2); if (g2 !== 'item') return; rItemOrder(r.subs, rTie());
+  rows.forEach(r => { r.d = g1; r.subs = g2 ? rSortBy(rGroup(r.facts, g2), g2, met) : []; r.subs.forEach(x => { x.d = g2; x.same = x.orders.size === r.orders.size; });   // same orders as the row above: no need to repeat its dates if (g2 !== 'item') return; rItemOrder(r.subs, rTie());
     r.subs.forEach(x => { const L = item(x.k)?.packs_for; if (!L || isMeat(x.k)) return;   // the Chicken row keeps its own weighed kg
       const g = r.subs.filter(y => y.type === L && !item(y.k)?.packs_for && pkdOf(y.k)?.id === x.k);
       x.packets = g.reduce((a, y) => a + y.packets, 0); x.kg = g.reduce((a, y) => a + y.kg, 0); x.resale = g.reduce((a, y) => a + y.resale, 0); }); });
@@ -2502,7 +2506,7 @@ async function reportsScreen() {
     ...(T.resale ? [['Resale £', r => r.resale ? m2(r.resale) : '', '', r => r.resale ? Math.round(r.resale * 100) / 100 : '']] : []),
     ...(withItems ? [['£/kg', r => isIt(r) && r.ikg && r.iamt ? money(r.iamt / r.ikg) : '', '', r => isIt(r) && r.ikg && r.iamt ? Math.round(r.iamt / r.ikg * 100) / 100 : '']] : []),
     ['£ invoiced', r => `<b>${m2(r.amt)}</b>`, 'rsep', r => Math.round(r.amt * 100) / 100]];
-  const nameCell = (d, r, sub) => (d === 'cust' || d === 'item') ? `<a class="rlink" data-pg="${d}:${r.k}">${esc(r.name)}</a>${d === 'item' && rChg(r) ? `<span class="rinfo">${esc(rChg(r))}</span>` : ''}` : d === 'order' ? `<a class="rlink" data-ord="${r.k}">${esc(r.name)}</a> <span class="rodt">${esc(ukDate(D.oById.get(r.k)?.delivery_date || ''))}</span><span class="rinfo rone">${esc(rOrdItems(D.oById.get(r.k)))}</span>` : esc(r.name);
+  const nameCell = (d, r, sub) => (d === 'cust' || d === 'item') ? `<a class="rlink" data-pg="${d}:${r.k}">${esc(r.name)}</a> <span class="rodt">${esc(rWhen(D, r))}</span>${d === 'item' && rChg(r) ? `<span class="rinfo">${esc(rChg(r))}</span>` : ''}` : d === 'order' ? `<a class="rlink" data-ord="${r.k}">${esc(r.name)}</a> <span class="rodt">${esc(ukDate(D.oById.get(r.k)?.delivery_date || ''))}</span><span class="rinfo rone">${esc(rOrdItems(D.oById.get(r.k)))}</span>` : esc(r.name);
   const rowHtml = (d, r, path, sub) => `<tr class="${sub ? 'rsub' : 'rtopr'} ${sub && d === 'item' && rIsPk(r) ? 'rpk' : ''}"><td>${!sub && g2 ? `<button class="rtog" data-tog="${esc(path)}">${R.open.has(path) ? '▾' : '▸'}</button>` : ''}${nameCell(d, r, sub)}</td>
     ${cols.map(([, f, c]) => `<td class="num rdrill ${c || ''}" data-dr="${esc(path)}">${f(r)}</td>`).join('')}</tr>`;
   const DR = new Map();
@@ -2580,7 +2584,7 @@ async function reportsScreen() {
     if (k === 'csv') return rCsv(sumRows(), fname + '.csv');
     if (k === 'xlsx') return rXlsx([['Summary', [[`Em H report · ${desc}`], [], ...sumRows()]], ['Lines', rLinesSheet(D, F)], ['Orders', rOrdersSheet(D, F)]], fname + '.xlsx');
     rPrint(`Em H report – by ${title.toLowerCase()}`, desc, [['Orders', T.orders.size], ...(withItems ? [['Packets / units', n0(T.packets)]] : T.birds ? [['Chickens', n0(T.birds)]] : []), ['Kg sent', n3(T.kg)], ...(T.resale ? [['Resale £', money(T.resale)]] : []), ['£ invoiced', money(T.amt)]],
-      rPdfTable(title, cols, flat(), T, (d, k, r) => d === 'order' ? rOrdItems(D.oById.get(Number(k))) : d === 'item' && r ? rChg(r) : '', g1, g2, (d, r) => d === 'order' ? ukDate(D.oById.get(Number(r.k))?.delivery_date || '') : ''));
+      rPdfTable(title, cols, flat(), T, (d, k, r) => d === 'order' ? rOrdItems(D.oById.get(Number(k))) : d === 'item' && r ? rChg(r) : '', g1, g2, (d, r) => d === 'order' ? ukDate(D.oById.get(Number(r.k))?.delivery_date || '') : d === 'cust' || d === 'item' ? rWhen(D, r) : ''));
   }));
 }
 const rFilterText = (a, b) => [`${ukDate(a)} – ${ukDate(b)}`, R.cust.length ? 'Customers: ' + R.cust.map(k => cust(k)?.name).join(', ') : '', R.item.length ? 'Items: ' + R.item.map(k => item(k)?.name).join(', ') : '', R.type !== 'all' ? RTYPE[R.type] : ''].filter(Boolean).join(' · ');
