@@ -2415,8 +2415,10 @@ const fDay = ts => ts ? new Date(ts).toLocaleDateString('en-GB', { weekday: 'sho
 const rOrdItems = o => !o ? '' : [...new Set(o.lines.filter(l => !isPack(l.item_id) && !item(l.item_id)?.packs_for).map(l => item(l.item_id)?.name).filter(Boolean)),
   ...(o.lines.some(l => listOf(l.item_id) === 'beef') ? ['Packaged Beef'] : []), ...(o.lines.some(l => listOf(l.item_id) === 'chicken') ? ['Packaged Chicken'] : [])].join(', ');
 // items in a list: plain first, then each packing group with its Packaged line on top
-const rItemOrder = (rows, tie) => rows.sort((x, y) => ({ plain: 0, beef: 1, chicken: 2, flavoured: 3 }[x.type] - { plain: 0, beef: 1, chicken: 2, flavoured: 3 }[y.type]) || (item(y.k)?.packs_for ? 1 : 0) - (item(x.k)?.packs_for ? 1 : 0) || (tie ? tie(x, y) : AZ(x.name, y.name)));
-const rIsPk = r => (r.type === 'beef' || r.type === 'chicken') && !item(r.k)?.packs_for;
+// inside beef / chicken: the Packaged / Chicken line, then whole-bird items (each charged on its own), then Chickens butchered and the cut-up items under it
+const rRank = r => { const it = item(r.k); return it?.packs_for && !it.packs_kind ? 0 : wholePer(r.k) > 0 ? 1 : it?.packs_for ? 2 : 3; };
+const rItemOrder = (rows, tie) => rows.sort((x, y) => ({ plain: 0, beef: 1, chicken: 2, flavoured: 3 }[x.type] - { plain: 0, beef: 1, chicken: 2, flavoured: 3 }[y.type]) || rRank(x) - rRank(y) || (tie ? tie(x, y) : AZ(x.name, y.name)));
+const rIsPk = r => (r.type === 'beef' || r.type === 'chicken') && !item(r.k)?.packs_for && !(wholePer(r.k) > 0);   // whole-bird items are charged lines, not cut-up items
 // what was charged on a Packaged line, e.g. "320 chickens × £2.90"
 // order number + delivery date next to a customer / item (a few orders: each one; many: how many and from – to)
 const rWhen = (D, r) => { if (r?.same) return ''; const os = [...(r?.orders || [])].map(id => D.oById.get(Number(id))).filter(Boolean).sort((a, b) => (a.delivery_date || '').localeCompare(b.delivery_date || '') || a.id - b.id);
