@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { q, supabase } from '../lib/supabase';
 import { loadCategories, type Category } from '../lib/data';
-import { ENTRY_ACCOUNT_LABEL, fmtDate, money, today } from '../lib/format';
+import { ENTRY_ACCOUNT_LABEL, MERCHANT_LABEL, fmtDate, money, today } from '../lib/format';
 import { PageHead, useLoad, useToast, Loading, ErrorBox, Empty, EditDialog, ReasonDialog, HistoryDialog, AdjustedMark, type FieldDef } from '../components/ui';
 import { CashInput, emptyDenoms, denomTotal, denomInts, DENOMS, type Denoms } from '../components/CashInput';
 
@@ -85,6 +85,8 @@ export default function EntryPage() {
         <div className="row end"><button className="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : f.direction === 'in' ? 'Save money received' : 'Save money spent'}</button></div>
       </section>
 
+      <CardAccountTxn cats={cats.data ?? []} />
+
       <section className="card">
         <h2>Recent entries</h2>
         {recent.loading ? <Loading /> : recent.error ? <ErrorBox error={recent.error} /> : !recent.data?.length ? <Empty>No entries yet.</Empty> : (
@@ -115,6 +117,76 @@ export default function EntryPage() {
           setVoiding(null); recent.reload(); toast('Entry voided.');
         }} />}
       {hist && <HistoryDialog table="entries" id={hist.id} title={`History of entry #${hist.ref}`} onClose={() => setHist(null)} />}
+    </>
+  );
+}
+
+type CardAdj = { id: string; merchant: string; txn_date: string; amount: number; fee: number; customer: string | null; description: string | null; banking_id: string | null; created_at: string };
+
+/** Enter a fee or customer refund that sits inside a card account (Stripe/Paymentsense/Amex).
+ *  Stored as a non-POS card transaction so it nets off that account's payout on the Banking page. */
+function CardAccountTxn({ cats }: { cats: Category[] }) {
+  const toast = useToast();
+  const catFor = (sys: string) => cats.find(c => c.system_key === sys && !c.voided)?.id ?? cats.find(c => c.direction === 'out' && !c.voided)?.id ?? '';
+  const blank = { merchant: 'stripe_shop', txn_date: today(), type: 'fee' as 'fee' | 'refund', amount: '', reference: '', note: '' };
+  const [f, setF] = useState(blank);
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [voiding, setVoiding] = useState<CardAdj | null>(null);
+  const list = useLoad(() => q(supabase.from('card_txns').select('id,merchant,txn_date,amount,fee,customer,description,banking_id,created_at').eq('against_pos', false).eq('voided', false).order('created_at', { ascending: false }).limit(20)) as Promise<CardAdj[]>, []);
+  const amt = Number(f.amount);
+  const kind = (r: CardAdj) => Number(r.fee) > 0 ? 'Fee' : Number(r.amount) < 0 ? 'Refund' : 'Credit';
+  const val = (r: CardAdj) => Number(r.fee) > 0 ? Number(r.fee) : Math.abs(Number(r.amount));
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try {
+      if (!(amt > 0)) throw new Error('Enter an amount above £0.');
+      const category_id = catFor(f.type === 'fee' ? 'card_fee' : 'card_refund');
+      if (!category_id) throw new Error('No category set up — add one in Settings.');
+      await q(supabase.from('card_txns').insert({
+        merchant: f.merchant, ext_id: `manual:${crypto.randomUUID()}`, txn_date: f.txn_date, against_pos: false, category_id,
+        amount: f.type === 'refund' ? -amt : 0, fee: f.type === 'fee' ? amt : 0,
+        customer: f.reference || null, description: f.note || null,
+      }));
+      toast('Card account transaction saved.');
+      setF({ ...blank, merchant: f.merchant, txn_date: f.txn_date }); list.reload();
+    } catch (x) { setErr(String((x as Error).message)); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <section className="card form-card">
+        <h2>Card account transaction</h2>
+        <p className="small muted">A fee or a customer refund inside a card account (Stripe, Paymentsense, Amex) — money that isn’t a sale but still comes out of that account. It lowers that account’s next payout, so Banking reconciles and nothing shows missing.</p>
+        <div className="grid4">
+          <label className="field"><span>Card account</span><select id="ca-acct" value={f.merchant} onChange={e => setF({ ...f, merchant: e.target.value })}>{Object.entries(MERCHANT_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+          <label className="field"><span>Date</span><input id="ca-date" type="date" value={f.txn_date} onChange={e => setF({ ...f, txn_date: e.target.value })} /></label>
+          <label className="field"><span>Type</span><select id="ca-type" value={f.type} onChange={e => setF({ ...f, type: e.target.value as 'fee' | 'refund' })}><option value="fee">Fee / charge</option><option value="refund">Refund to customer</option></select></label>
+          <label className="field"><span>Amount £</span><input id="ca-amount" type="number" step="0.01" min="0" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} /></label>
+        </div>
+        <div className="grid3">
+          <label className="field"><span>{f.type === 'refund' ? 'Customer' : 'Reference'}</span><input id="ca-ref" value={f.reference} onChange={e => setF({ ...f, reference: e.target.value })} placeholder={f.type === 'refund' ? 'Who it was refunded to' : 'What the charge was'} /></label>
+          <label className="field"><span>Note</span><input id="ca-note" value={f.note} onChange={e => setF({ ...f, note: e.target.value })} /></label>
+        </div>
+        {err && <ErrorBox error={err} />}
+        <div className="row end"><button className="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save card transaction'}</button></div>
+      </section>
+      <section className="card">
+        <h2>Recent card account transactions</h2>
+        {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} /> : !list.data?.length ? <Empty>No fees or refunds entered by hand yet.</Empty> : (
+          <div className="table-wrap"><table>
+            <thead><tr><th>Date</th><th>Account</th><th>Type</th><th>Who / what</th><th className="r">Amount</th><th>Banked?</th><th /></tr></thead>
+            <tbody>{list.data.map(r => (
+              <tr key={r.id}><td className="nowrap">{fmtDate(r.txn_date)}</td><td>{MERCHANT_LABEL[r.merchant] ?? r.merchant}</td><td>{kind(r)}</td>
+                <td className="wrap">{r.customer}{r.description ? <span className="muted"> · {r.description}</span> : null}</td>
+                <td className="r num">− {money(val(r))}</td><td>{r.banking_id ? 'Banked' : 'Waiting'}</td>
+                <td className="nowrap">{!r.banking_id && <button className="ghost small" onClick={() => setVoiding(r)}>Void</button>}</td></tr>
+            ))}</tbody>
+          </table></div>
+        )}
+      </section>
+      {voiding && <ReasonDialog title="Void card transaction" danger confirm="Void" onCancel={() => setVoiding(null)}
+        prompt={<>{kind(voiding)} of {money(val(voiding))} on {fmtDate(voiding.txn_date)} will be removed.</>}
+        onConfirm={async reason => { await q(supabase.from('card_txns').update({ voided: true, change_reason: reason }).eq('id', voiding.id)); setVoiding(null); list.reload(); toast('Voided.'); }} />}
     </>
   );
 }
