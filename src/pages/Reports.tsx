@@ -7,7 +7,7 @@ import { PageHead, Tabs, DateRange, useLoad, Loading, ErrorBox, Empty, Diff } fr
 import { exportSheet } from '../lib/exporter';
 import { CompareTable, BacsTable, MatchTable, useDefaultRange } from './Compare';
 import { loadBankings } from './Banking';
-import { FEE_PROVIDER } from './Fees';
+import { FEE_PROVIDER } from '../lib/format';
 
 type Tab = 'semtek' | 'bank' | 'balances' | 'inout' | 'out' | 'fees';
 

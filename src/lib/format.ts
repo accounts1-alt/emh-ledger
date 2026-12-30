@@ -27,6 +27,8 @@ export const ACCOUNT_LABEL: Record<string, string> = {
 };
 export const ACCOUNTS = Object.keys(ACCOUNT_LABEL);
 export const MERCHANT_LABEL: Record<string, string> = { paymentsense: 'Paymentsense', amex: 'Amex', stripe_shop: 'Stripe Shop', stripe_office: 'Stripe Office' };
+// Fee providers, for the Fees report (the Fees entry page has been retired).
+export const FEE_PROVIDER: Record<string, string> = { paymentsense: 'Paymentsense', amex: 'Amex', stripe_shop: 'Stripe Shop', stripe_office: 'Stripe Office', vouchers: 'Voucher scheme', cheques: 'Cheques', other: 'Other' };
 export const ENTRY_ACCOUNT_LABEL: Record<string, string> = {
   cash: 'Cash', cheque: 'Cheque', voucher: 'Voucher', card: 'Card', paymentsense: 'Card – Paymentsense', amex: 'Card – Amex', stripe_shop: 'Card – Stripe Shop', stripe_office: 'Card – Stripe Office',
 };
