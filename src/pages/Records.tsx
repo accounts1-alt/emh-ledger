@@ -53,7 +53,7 @@ export default function RecordsPage() {
   const [edit, setEdit] = useState<Rec | null>(null); const [voiding, setVoiding] = useState<Rec | null>(null); const [hist, setHist] = useState<Rec | null>(null);
   const [adding, setAdding] = useState(false);
   const cats = useLoad(loadCategories, []);
-  const editFields = (r: Rec): FieldDef[] => tab === 'semtek' ? c.fields : [...c.fields, { key: 'category_id', label: 'Category', type: 'select', options: inCategoryOptions(cats.data, r.category_id) }, ...(tab === 'cards' ? [{ key: 'against_pos', label: 'Should be in Semtek', type: 'bool' } as FieldDef] : [])];
+  const editFields = (r: Rec): FieldDef[] => tab === 'semtek' ? c.fields : [...c.fields, { key: 'category_id', label: 'Category', type: 'select', options: inCategoryOptions(cats.data, r.category_id) }];
   const s = search.trim().toLowerCase();
   const rows = (list.data ?? []).filter(r => !s || c.search.some(k => String(r[k] ?? '').toLowerCase().includes(s)) || String(r.amount ?? '').includes(s));
 

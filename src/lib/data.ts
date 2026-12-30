@@ -40,7 +40,7 @@ export async function loadCompare(from: string, to: string): Promise<CompareData
     q(supabase.from('cheques').select('id,received_date,amount,against_pos,payer,cheque_no').eq('voided', false).gte('received_date', from).lte('received_date', to)),
     q(supabase.from('voucher_lots').select('received_date,amount,against_pos').eq('voided', false).gte('received_date', from).lte('received_date', to)),
     q(supabase.from('entries').select('entry_date,direction,account,against_pos,amount').eq('voided', false).gte('entry_date', from).lte('entry_date', to)),
-    q(supabase.from('bacs_lines').select('id,txn_date,amount,description').eq('voided', false).gte('txn_date', addDays(from, -3)).lte('txn_date', addDays(to, 3))),
+    q(supabase.from('bacs_lines').select('id,txn_date,amount,description,against_pos').eq('voided', false).gte('txn_date', addDays(from, -3)).lte('txn_date', addDays(to, 3))),
     // Semtek lines paid by card, cheque or BACS (for line-by-line pairing)
     all((a, b) => supabase.from('semtek_lines').select('id,txn_date,txn_at,credit_card,cheque,bacs,last_name,account_no').eq('voided', false).or('credit_card.neq.0,cheque.neq.0,bacs.neq.0').gte('txn_date', addDays(from, -3)).lte('txn_date', addDays(to, 3)).range(a, b)),
     loadCoverage(),
@@ -53,7 +53,7 @@ export async function loadCompare(from: string, to: string): Promise<CompareData
     { id: string; received_date: string; amount: number; against_pos: boolean; payer: string | null; cheque_no: string | null }[],
     { received_date: string; amount: number; against_pos: boolean }[],
     { entry_date: string; direction: 'in' | 'out'; account: string; against_pos: boolean; amount: number }[],
-    { id: string; txn_date: string; amount: number; description: string }[],
+    { id: string; txn_date: string; amount: number; description: string; against_pos: boolean }[],
     { id: string; txn_date: string; txn_at: string | null; credit_card: number; cheque: number; bacs: number; last_name: string; account_no: string }[],
     Coverage[], Settings,
   ];
@@ -64,10 +64,11 @@ export async function loadCompare(from: string, to: string): Promise<CompareData
   const days = compare({
     from, to, semtek: num(semtek), cards: cardList, counts: num(counts), floats: num(floats), cheques: num(cheques),
     vouchers: num(vouchers), entries: num(entries), bacs: num(bacsLines).filter(b => b.txn_date >= from && b.txn_date <= to), coverage,
+    // (manual non-Semtek BACS lines are filtered out in recon via against_pos)
     cashTolerance: settings.cash_ok_tolerance,
   });
   const bacs = matchBacs(
-    num(bacsLines).map(b => ({ id: b.id, txn_date: b.txn_date, amount: Number(b.amount), label: b.description })),
+    num(bacsLines).filter(b => b.against_pos !== false).map(b => ({ id: b.id, txn_date: b.txn_date, amount: Number(b.amount), label: b.description })),
     sl.filter(s => Number(s.bacs) !== 0).map(s => ({ id: s.id, txn_date: s.txn_date, amount: Number(s.bacs), label: who(s) })),
     settings.bacs_window_days,
   ).filter(inRange);

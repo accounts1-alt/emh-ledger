@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import { q, rpc, supabase } from '../lib/supabase';
 import { loadSettings } from '../lib/data';
 import { fmtDate, money, r2, today } from '../lib/format';
+import { VOUCH } from '../lib/denoms';
 import { PageHead, Tabs, useLoad, useToast, Loading, ErrorBox, Empty, ReasonDialog } from '../components/ui';
 
 export type ChequeRec = { id: string; received_date: string; bank: string | null; cheque_no: string | null; payer: string | null; amount: number; posting_id: string | null; banking_id: string | null; status: string; bounced: boolean; against_pos: boolean; created_at: string; updated_at: string };
-type Lot = { id: string; received_date: string; amount: number; count_id: string | null; entry_id: string | null; posting_id: string | null };
+type Lot = { id: string; received_date: string; amount: number; count_id: string | null; entry_id: string | null; posting_id: string | null; v5: number; v10: number; v20: number; v50: number };
+const vnum = (r: Lot, k: string) => Number((r as unknown as Record<string, number>)[k]) || 0;
+const vcount = (r: Lot) => VOUCH.reduce((s, [k]) => s + vnum(r, k), 0);
 type PostingRec = { id: string; ref: number; posting_date: string; kind: 'cheque' | 'voucher'; fee_fixed: number; fee_pct: number; banking_id: string | null; note: string | null };
 
 export default function PostingPage() {
@@ -51,17 +54,32 @@ function NewPosting({ onDone }: { onDone: () => void }) {
         <button role="radio" aria-checked={kind === 'cheque'} className={kind === 'cheque' ? 'on' : ''} onClick={() => setKind('cheque')}>Cheques</button>
         <button role="radio" aria-checked={kind === 'voucher'} className={kind === 'voucher' ? 'on' : ''} onClick={() => setKind('voucher')}>Vouchers</button>
       </div>
-      {items.loading ? <Loading /> : items.error ? <ErrorBox error={items.error} /> : !rows.length ? <Empty>Nothing waiting to be posted. Every {kind} received has already been posted.</Empty> : (
+      {items.loading ? <Loading /> : items.error ? <ErrorBox error={items.error} /> : !rows.length ? <Empty>Nothing waiting to be posted. Every {kind} received has already been posted.</Empty> : kind === 'cheque' ? (
         <div className="table-wrap"><table>
           <thead><tr><th><input type="checkbox" aria-label="Select all" checked={sel.size === rows.length} onChange={e => setSel(e.target.checked ? new Set(rows.map(r => r.id)) : new Set())} /></th>
-            <th>Received</th>{kind === 'cheque' ? <><th>Name</th><th>Bank</th><th>Cheque no.</th></> : <th>From</th>}<th className="r">Amount</th></tr></thead>
-          <tbody>{rows.map(r => (
+            <th>Received</th><th>Name</th><th>Bank</th><th>Cheque no.</th><th className="r">Amount</th></tr></thead>
+          <tbody>{(rows as ChequeRec[]).map(r => (
             <tr key={r.id} className="click" onClick={() => toggle(r.id)}>
               <td><input type="checkbox" checked={sel.has(r.id)} onChange={() => toggle(r.id)} onClick={e => e.stopPropagation()} aria-label="Select" /></td>
-              <td className="nowrap">{fmtDate(r.received_date)}</td>
-              {kind === 'cheque' ? <><td>{(r as ChequeRec).payer}</td><td>{(r as ChequeRec).bank}</td><td>{(r as ChequeRec).cheque_no}</td></> : <td>{(r as Lot).count_id ? 'Weekly count' : 'Entry'}</td>}
+              <td className="nowrap">{fmtDate(r.received_date)}</td><td>{r.payer}</td><td>{r.bank}</td><td>{r.cheque_no}</td>
               <td className="r num">{money(r.amount)}</td>
             </tr>))}</tbody>
+        </table></div>
+      ) : (
+        <div className="table-wrap"><table>
+          <thead><tr><th><input type="checkbox" aria-label="Select all" checked={sel.size === rows.length} onChange={e => setSel(e.target.checked ? new Set(rows.map(r => r.id)) : new Set())} /></th>
+            <th>Received</th><th>From</th>{VOUCH.map(([k, l]) => <th key={k} className="r">{l}</th>)}<th className="r">Vouchers</th><th className="r">Amount</th></tr></thead>
+          <tbody>{(rows as Lot[]).map(r => (
+            <tr key={r.id} className="click" onClick={() => toggle(r.id)}>
+              <td><input type="checkbox" checked={sel.has(r.id)} onChange={() => toggle(r.id)} onClick={e => e.stopPropagation()} aria-label="Select" /></td>
+              <td className="nowrap">{fmtDate(r.received_date)}</td><td>{r.count_id ? 'Weekly count' : 'Entry'}</td>
+              {VOUCH.map(([k]) => <td key={k} className="r num">{vnum(r, k) || ''}</td>)}
+              <td className="r num">{vcount(r) || ''}</td><td className="r num">{money(r.amount)}</td>
+            </tr>))}</tbody>
+          <tfoot><tr><td /><td /><td className="r muted">Selected</td>
+            {VOUCH.map(([k]) => <td key={k} className="r num"><strong>{(rows as Lot[]).filter(r => sel.has(r.id)).reduce((s, r) => s + vnum(r, k), 0) || ''}</strong></td>)}
+            <td className="r num"><strong>{(rows as Lot[]).filter(r => sel.has(r.id)).reduce((s, r) => s + vcount(r), 0) || ''}</strong></td>
+            <td className="r num"><strong>{money(gross)}</strong></td></tr></tfoot>
         </table></div>
       )}
       <div className="grid4">

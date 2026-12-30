@@ -81,14 +81,14 @@ export default function SettingsPage() {
       {editSetting && <EditDialog table="settings" row={{ ...editSetting, value: String(editSetting.value) }} title={editSetting.label} onClose={() => setEditSetting(null)}
         fields={[{ key: 'value', label: editSetting.label, type: 'number' }]} onSaved={() => { setEditSetting(null); settings.reload(); }} />}
       {editCat && <EditDialog table="categories" row={editCat as unknown as Record<string, unknown>} title="Rename category" onClose={() => setEditCat(null)} onSaved={() => { setEditCat(null); cats.reload(); }}
-        fields={[{ key: 'name', label: 'Name', type: 'text' }, ...(editCat.direction === 'in' ? [{ key: 'against_pos_default', label: 'Counts against Semtek by default', type: 'bool' } as const] : [])]} />}
+        fields={[{ key: 'name', label: 'Name', type: 'text' }, { key: 'against_pos_default', label: 'Counts against Semtek by default', type: 'bool' }]} />}
       {retire && <ReasonDialog title={`Retire “${retire.name}”`} confirm="Retire" onCancel={() => setRetire(null)} prompt="It will no longer be offered for new entries. Past entries keep it."
         onConfirm={async reason => { await q(supabase.from('categories').update({ voided: true, change_reason: reason }).eq('id', retire.id)); setRetire(null); cats.reload(); toast('Category retired.'); }} />}
       {newCat && <Modal title="Add category" onClose={() => setNewCat(null)}>
         <div className="stack">
           <label className="field"><span>Name</span><input id="nc-name" value={newCat.name} onChange={e => setNewCat({ ...newCat, name: e.target.value })} /></label>
           <label className="field"><span>For</span><select id="nc-dir" value={newCat.direction} onChange={e => setNewCat({ ...newCat, direction: e.target.value as 'in' | 'out' })}><option value="in">Money received</option><option value="out">Money spent</option></select></label>
-          {newCat.direction === 'in' && <label className="check"><input type="checkbox" checked={newCat.against_pos_default} onChange={e => setNewCat({ ...newCat, against_pos_default: e.target.checked })} /> Usually goes through Semtek</label>}
+          <label className="check"><input type="checkbox" checked={newCat.against_pos_default} onChange={e => setNewCat({ ...newCat, against_pos_default: e.target.checked })} /> Counts against Semtek</label>
           {err && <ErrorBox error={err} />}
           <div className="row end"><button className="ghost" onClick={() => setNewCat(null)}>Cancel</button>
             <button className="primary" disabled={!newCat.name.trim()} onClick={async () => { try { await q(supabase.from('categories').insert({ ...newCat, name: newCat.name.trim() })); setNewCat(null); setErr(null); cats.reload(); toast('Category added.'); } catch (e) { setErr(String((e as Error).message)); } }}>Add</button></div>

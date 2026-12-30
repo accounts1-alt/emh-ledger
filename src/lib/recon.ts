@@ -68,7 +68,7 @@ export function compare(input: {
   from: string; to: string;
   semtek: SemtekDay[]; cards: CardTxn[]; counts: CountRow[]; floats: FloatRow[];
   cheques: ChequeRow[]; vouchers: VoucherLot[]; entries: EntryRow[];
-  bacs: { txn_date: string; amount: number }[]; coverage: Coverage[]; cashTolerance?: number;
+  bacs: { txn_date: string; amount: number; against_pos?: boolean }[]; coverage: Coverage[]; cashTolerance?: number;
 }): DayRow[] {
   const tol = input.cashTolerance ?? 0;
   const days = eachDay(input.from, input.to);
@@ -123,7 +123,7 @@ export function compare(input: {
     const cardIn = onDay(input.cards.filter(c => c.against_pos !== false), c => c.txn_date, c => Number(c.amount), d);
     const cardOther = onDay(input.cards.filter(c => c.against_pos === false), c => c.txn_date, c => Number(c.amount), d)
       + onDay(input.entries.filter(e => CARD_ACCOUNTS.includes(e.account) && e.direction === 'in' && !e.against_pos), e => e.entry_date, e => Number(e.amount), d);
-    const bacs = onDay(input.bacs, b => b.txn_date, b => Number(b.amount), d);
+    const bacs = onDay(input.bacs.filter(b => b.against_pos !== false), b => b.txn_date, b => Number(b.amount), d);
     const sChq = semOn('cheque', d), sVch = semOn('vouchers', d);
     return {
       date: d, semtekLoaded: loaded,

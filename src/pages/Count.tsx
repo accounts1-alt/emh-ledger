@@ -155,7 +155,7 @@ export default function CountPage() {
       </section>
       {edit && <EditDialog table="counts" row={edit} title={`Adjust count #${edit.ref}`} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); recent.reload(); }}
         fields={[{ key: 'date_from', label: 'Day', type: 'date' }, { key: 'date_to', label: 'To', type: 'date' },
-          ...ALL.map(([k, l]) => ({ key: k, label: `${k.startsWith('v') ? 'Voucher ' : ''}${l} (count)`, type: 'int' } as FieldDef)), { key: 'category_id', label: 'Category (cash)', type: 'select', options: inCategoryOptions(cats.data, edit.category_id) }, { key: 'against_pos', label: 'Cash should be in Semtek', type: 'bool' }, { key: 'note', label: 'Note', type: 'text' }]} />}
+          ...ALL.map(([k, l]) => ({ key: k, label: `${k.startsWith('v') ? 'Voucher ' : ''}${l} (count)`, type: 'int' } as FieldDef)), { key: 'category_id', label: 'Category (cash)', type: 'select', options: inCategoryOptions(cats.data, edit.category_id) }, { key: 'note', label: 'Note', type: 'text' }]} />}
       {voiding && <ReasonDialog title={`Void count #${voiding.ref}`} danger confirm="Void count" onCancel={() => setVoiding(null)}
         prompt={<>This removes the {fmtRange(voiding.date_from, voiding.date_to)} count ({money(voiding.cash_total)} cash) and its cheques from every report. It stays in the change history.</>}
         onConfirm={async reason => {

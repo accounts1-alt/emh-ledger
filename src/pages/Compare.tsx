@@ -162,7 +162,7 @@ export function useLineEditor(onSaved: () => void) {
     if (r[0]) setTarget({ table, row: r[0] });
   };
   const fields: FieldDef[] = !target ? [] : target.table === 'semtek_lines' ? CONF.semtek.fields
-    : [...CONF.cards.fields, { key: 'category_id', label: 'Category', type: 'select', options: inCategoryOptions(cats.data, target.row.category_id) }, { key: 'against_pos', label: 'Should be in Semtek', type: 'bool' }];
+    : [...CONF.cards.fields, { key: 'category_id', label: 'Category', type: 'select', options: inCategoryOptions(cats.data, target.row.category_id) }];
   const dialog = target && <EditDialog table={target.table} row={target.row} fields={fields} title={target.table === 'semtek_lines' ? 'Adjust Semtek line' : 'Adjust card transaction'}
     onClose={() => setTarget(null)} onSaved={() => { setTarget(null); onSaved(); }} />;
   return { open, dialog };
@@ -358,7 +358,7 @@ function DayActuals({ day, onChanged }: { day: DayRow; onChanged: () => void }) 
         actions={r => adjust({ table: 'counts', row: r, title: `Adjust count #${r.ref}`, fields: [
           { key: 'date_from', label: 'Day', type: 'date' }, { key: 'date_to', label: 'To', type: 'date' },
           ...[...COINS, ...NOTES, ...VOUCH].map(([k, l]) => ({ key: k, label: `${k.startsWith('v') ? 'Voucher ' : ''}${l} (count)`, type: 'int' } as FieldDef)),
-          catOpt(r), { key: 'against_pos', label: 'Cash should be in Semtek', type: 'bool' }, { key: 'note', label: 'Note', type: 'text' }] })} />
+          catOpt(r), { key: 'note', label: 'Note', type: 'text' }] })} />
 
       <h3>Floats for {period}</h3>
       <DataGrid rows={d.floats} rowKey={r => r.id} empty="No float recorded for these days."
@@ -387,7 +387,7 @@ function DayActuals({ day, onChanged }: { day: DayRow; onChanged: () => void }) 
           actions={r => adjust({ table: 'entries', row: r, title: `Adjust entry #${r.ref}`, fields: [
             { key: 'entry_date', label: 'Date', type: 'date' }, { key: 'amount', label: 'Amount £', type: 'number' },
             { key: 'category_id', label: 'Category', type: 'select', options: inCategoryOptions(cats.data, r.category_id) },
-            { key: 'against_pos', label: 'Should be in Semtek', type: 'bool' }, { key: 'reference', label: 'Reference', type: 'text' }, { key: 'note', label: 'Note', type: 'text' }] })} />
+            { key: 'reference', label: 'Reference', type: 'text' }, { key: 'note', label: 'Note', type: 'text' }] })} />
       </>}
 
       <h3>Vouchers received on {fmtShort(day.date)}</h3>
@@ -399,7 +399,7 @@ function DayActuals({ day, onChanged }: { day: DayRow; onChanged: () => void }) 
           { key: 'amount', label: 'Amount', kind: 'money', value: r => Number(r.amount), total: true },
         ]}
         actions={r => adjust({ table: 'voucher_lots', row: r, title: 'Adjust vouchers', fields: [
-          { key: 'received_date', label: 'Received on', type: 'date' }, { key: 'amount', label: 'Amount £', type: 'number' }, catOpt(r), { key: 'against_pos', label: 'Should be in Semtek', type: 'bool' }] })} />
+          { key: 'received_date', label: 'Received on', type: 'date' }, { key: 'amount', label: 'Amount £', type: 'number' }, catOpt(r)] })} />
 
       <h3>Cheques received on {fmtShort(day.date)}</h3>
       <DataGrid rows={d.cheques} rowKey={r => r.id} empty="No cheques received on this day."
@@ -413,7 +413,7 @@ function DayActuals({ day, onChanged }: { day: DayRow; onChanged: () => void }) 
         ]}
         actions={r => adjust({ table: 'cheques', row: r, title: 'Adjust cheque', fields: [
           { key: 'received_date', label: 'Received', type: 'date' }, { key: 'payer', label: 'Name', type: 'text' }, { key: 'bank', label: 'Bank', type: 'text' },
-          { key: 'cheque_no', label: 'Cheque no.', type: 'text' }, { key: 'amount', label: 'Amount £', type: 'number' }, catOpt(r), { key: 'against_pos', label: 'Should be in Semtek', type: 'bool' }] })} />
+          { key: 'cheque_no', label: 'Cheque no.', type: 'text' }, { key: 'amount', label: 'Amount £', type: 'number' }, catOpt(r)] })} />
 
       {edit && <EditDialog table={edit.table} row={edit.row} title={edit.title} fields={edit.fields} onClose={() => setEdit(null)}
         onSaved={() => { setEdit(null); data.reload(); onChanged(); }} />}

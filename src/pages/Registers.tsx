@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { q, rpc, supabase } from '../lib/supabase';
 import { fmtShort, money } from '../lib/format';
+import { VOUCH } from '../lib/denoms';
 import { loadCategories, inCategoryOptions, categoryName } from '../lib/data';
+
+const vn = (v: Record<string, unknown>, k: string) => Number(v[k]) || 0;
 import { DataGrid } from '../components/DataGrid';
 import { Tabs, useLoad, useToast, Loading, ErrorBox, Empty, ReasonDialog, EditDialog, HistoryDialog, AdjustedMark } from '../components/ui';
 
@@ -14,6 +17,7 @@ type ChequeRow = {
 };
 type LotRow = {
   id: string; received_date: string; amount: number; opening: boolean; count_id: string | null; entry_id: string | null; posting_id: string | null; against_pos: boolean; category_id: string;
+  v5: number; v10: number; v20: number; v50: number;
   postings: { ref: number; posting_date: string; fee_fixed: number; fee_pct: number; bankings: Ref } | null;
   counts: ({ ref: number; id: string } & Record<string, unknown>) | null; entries: ({ ref: number; id: string } & Record<string, unknown>) | null; created_at: string; updated_at: string;
 };
@@ -76,7 +80,7 @@ export function ChequeRegister() {
           : <>{money(act.c.amount)} from {act.c.payer || 'this customer'} is marked bounced and a minus cheque of {money(-act.c.amount)} is added on {fmtShort(act.c.received_date)}. That day will stop matching Semtek until you enter the minus cheque in Semtek too.</>}
         onConfirm={async reason => { await rpc(act.kind === 'return' ? 'return_cheque' : 'bounce_cheque', { p_id: act.c.id, p_reason: reason }); setAct(null); list.reload(); toast(act.kind === 'return' ? 'Cheque back in the office.' : 'Cheque marked bounced.'); }} />}
       {edit && <EditDialog table="cheques" row={edit} title="Adjust cheque" onClose={() => setEdit(null)} onSaved={() => { setEdit(null); list.reload(); }}
-        fields={[{ key: 'received_date', label: 'Received', type: 'date' }, { key: 'payer', label: 'Name', type: 'text' }, { key: 'bank', label: 'Bank', type: 'text' }, { key: 'cheque_no', label: 'Cheque no.', type: 'text' }, { key: 'amount', label: 'Amount £', type: 'number' }, { key: 'category_id', label: 'Category', type: 'select', options: inCategoryOptions(cats.data, edit.category_id) }, { key: 'against_pos', label: 'Should be in Semtek', type: 'bool' }]} />}
+        fields={[{ key: 'received_date', label: 'Received', type: 'date' }, { key: 'payer', label: 'Name', type: 'text' }, { key: 'bank', label: 'Bank', type: 'text' }, { key: 'cheque_no', label: 'Cheque no.', type: 'text' }, { key: 'amount', label: 'Amount £', type: 'number' }, { key: 'category_id', label: 'Category', type: 'select', options: inCategoryOptions(cats.data, edit.category_id) }]} />}
       {hist && <HistoryDialog table="cheques" id={hist.id} title="Cheque history" onClose={() => setHist(null)} />}
     </>
   );
@@ -103,6 +107,8 @@ export function VoucherRegister() {
               { key: 'received', label: 'Received', kind: 'date', value: v => v.received_date, text: v => fmtShort(v.received_date),
                 render: v => <span className="nowrap">{fmtShort(v.received_date)} <AdjustedMark row={v} onClick={() => setHist(v)} /></span> },
               { key: 'from', label: 'From', value: v => (v.opening ? 'Opening balance' : v.counts ? `Weekly count #${v.counts.ref}` : v.entries ? `Entry #${v.entries.ref}` : '') },
+              ...VOUCH.map(([k, l]) => ({ key: k, label: l, value: (v: LotRow) => vn(v as unknown as Record<string, unknown>, k), total: true, render: (v: LotRow) => vn(v as unknown as Record<string, unknown>, k) || '' })),
+              { key: 'vcount', label: 'Vouchers', value: (v: LotRow) => VOUCH.reduce((s, [k]) => s + vn(v as unknown as Record<string, unknown>, k), 0), total: true, render: (v: LotRow) => VOUCH.reduce((s, [k]) => s + vn(v as unknown as Record<string, unknown>, k), 0) || '' },
               { key: 'category', label: 'Category', value: v => categoryName(cats.data, v.category_id) },
               { key: 'amount', label: 'Amount', kind: 'money', value: v => Number(v.amount), total: true },
               { key: 'status', label: 'Status', value: v => (group(v) === 'office' ? 'in office' : group(v)), render: v => chip(group(v)) },
@@ -114,7 +120,7 @@ export function VoucherRegister() {
         </section>
       )}
       {adj && <EditDialog table="voucher_lots" row={adj as unknown as Record<string, unknown>} title="Adjust vouchers" onClose={() => setAdj(null)} onSaved={() => { setAdj(null); list.reload(); }}
-        fields={[{ key: 'received_date', label: 'Received on', type: 'date' }, { key: 'amount', label: 'Amount £', type: 'number' }, { key: 'category_id', label: 'Category', type: 'select', options: inCategoryOptions(cats.data, adj.category_id) }, { key: 'against_pos', label: 'Should be in Semtek', type: 'bool' }]} />}
+        fields={[{ key: 'received_date', label: 'Received on', type: 'date' }, ...VOUCH.map(([k, l]) => ({ key: k, label: `${l} voucher (number)`, type: 'int' as const })), { key: 'amount', label: 'Amount £', type: 'number' }, { key: 'category_id', label: 'Category', type: 'select', options: inCategoryOptions(cats.data, adj.category_id) }]} />}
       {hist && <HistoryDialog table="voucher_lots" id={hist.id} title="Voucher history" onClose={() => setHist(null)} />}
     </>
   );
